@@ -69,7 +69,10 @@ def dequantize_symmetric(
     skip_quantized_matmul: bool = False,
     re_quantize_for_matmul: bool = False,
 ) -> torch.FloatTensor:
-    result = weight.to(dtype=scale.dtype).mul_(scale)
+    if weight.dtype != scale.dtype:
+        result = weight.to(dtype=scale.dtype).mul_(scale)
+    else:
+        result = torch.mul(weight, scale)
     if skip_quantized_matmul and not re_quantize_for_matmul:
         result.t_()
     if result_shape is not None:
