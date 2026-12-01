@@ -24,6 +24,7 @@ from .common import (
 from .quant_utils import (
     quantize_weight,
     quantize_weight_codebook,
+    quantize_scales,
     apply_svdquant,
     apply_hadamard,
     prepare_weight_for_matmul,
@@ -280,45 +281,15 @@ def sdnq_quantize_layer_weight(
 
     quantized_scale_shape = scale.shape
     if scale_dtype is not None and scale_dtype != "none":
-        if use_codebook_scale:
-            scale, scale_2 = quantize_weight_codebook(scale, None, scale_dtype, dtype=None, steps=codebook_steps)
-            scale_zero_point=None
-        else:
-            scale, scale_2, scale_zero_point = quantize_weight(scale, None, scale_dtype, dtype=None, use_stochastic_rounding=False)
-        scale_2 = scale_2.flatten()
-        if scale_zero_point is not None:
-            scale_zero_point = scale_zero_point.flatten()
-        if dtype_dict[scale_dtype]["is_packed"]:
-            if dtype_dict[scale_dtype]["is_integer"]:
-                scale = pack_int(scale, scale_dtype)
-            else:
-                scale = pack_float(scale, scale_dtype)
-        else:
-            scale = scale.to(dtype=dtype_dict[scale_dtype]["torch_dtype"])
+        scale, scale_2, scale_zero_point = quantize_scales(scale, scale_dtype, use_codebook_scale=use_codebook_scale, codebook_steps=codebook_steps)
     else:
-        scale_2 = None
-        scale_zero_point = None
+        scale_2 = scale_zero_point = None
 
     quantized_zero_point_shape = zero_point.shape if zero_point is not None else None
     if zero_point is not None and zero_point_dtype is not None and zero_point_dtype != "none":
-        if use_codebook_scale:
-            zero_point, zero_point_scale = quantize_weight_codebook(zero_point, None, zero_point_dtype, dtype=None, steps=codebook_steps)
-            zero_point_2 = None
-        else:
-            zero_point, zero_point_scale, zero_point_2 = quantize_weight(zero_point, None, zero_point_dtype, dtype=None, use_stochastic_rounding=False)
-        zero_point_scale = zero_point_scale.flatten()
-        if zero_point_2 is not None:
-            zero_point_2 = zero_point_2.flatten()
-        if dtype_dict[zero_point_dtype]["is_packed"]:
-            if dtype_dict[zero_point_dtype]["is_integer"]:
-                zero_point = pack_int(zero_point, zero_point_dtype)
-            else:
-                zero_point = pack_float(zero_point, zero_point_dtype)
-        else:
-            zero_point = zero_point.to(dtype=dtype_dict[zero_point_dtype]["torch_dtype"])
+        zero_point, zero_point_scale, zero_point_2 = quantize_scales(zero_point, zero_point_dtype, use_codebook_scale=use_codebook_scale, codebook_steps=codebook_steps)
     else:
-        zero_point_scale = None
-        zero_point_2 = None
+        zero_point_scale = zero_point_2 = None
 
     sdnq_dequantizer = SDNQDequantizer(
         result_dtype=torch_dtype,

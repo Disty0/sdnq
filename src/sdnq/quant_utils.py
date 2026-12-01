@@ -129,6 +129,26 @@ def quantize_weight_codebook(weight: torch.FloatTensor, dim: int | list[int] | N
 
 
 @inference_context()
+def quantize_scales(scale: torch.FloatTensor, scale_dtype: str, use_codebook_scale: bool = False, codebook_steps: int = 24) -> tuple[torch.Tensor, torch.FloatTensor, torch.FloatTensor | None]:
+    if use_codebook_scale:
+        scale, scale_2 = quantize_weight_codebook(scale, None, scale_dtype, dtype=None, steps=codebook_steps)
+        scale_zero_point = None
+    else:
+        scale, scale_2, scale_zero_point = quantize_weight(scale, None, scale_dtype, dtype=None, use_stochastic_rounding=False)
+    scale_2 = scale_2.flatten()
+    if scale_zero_point is not None:
+        scale_zero_point = scale_zero_point.flatten()
+    if dtype_dict[scale_dtype]["is_packed"]:
+        if dtype_dict[scale_dtype]["is_integer"]:
+            scale = pack_int(scale, scale_dtype)
+        else:
+            scale = pack_float(scale, scale_dtype)
+    else:
+        scale = scale.to(dtype=dtype_dict[scale_dtype]["torch_dtype"])
+    return scale, scale_2, scale_zero_point
+
+
+@inference_context()
 def apply_svdquant(weight: torch.FloatTensor, rank: int = 32, steps: int = 8, dtype: torch.dtype = None) -> tuple[torch.FloatTensor, torch.FloatTensor, torch.FloatTensor]:
     reshape_weight = False
     if weight.ndim > 2: # convs
