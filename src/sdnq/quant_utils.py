@@ -3,6 +3,8 @@ import torch
 from .common import inference_context, dtype_dict, compile_func, conv_types, conv_transpose_types
 from .kernel_wrappers import use_contiguous_int8_mm, use_contiguous_fp16_mm, use_contiguous_fp8_mm
 from .utils import is_pow2, is_pow4, next_power_of_2, normalize_device
+from .packed_int import pack_int
+from .packed_float import pack_float
 
 
 @inference_context()
