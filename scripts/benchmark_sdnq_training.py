@@ -347,4 +347,16 @@ if __name__ == "__main__":
     parser.add_argument("-k", default=None, type=int)
 
     parser_args = parser.parse_args()
-    main(steps=parser_args.steps, mnk=parser_args.mnk, dtype=parser_args.dtype, device=parser_args.device, weight_grad=(not parser_args.no_weight_grad), input_grad=(not parser_args.no_input_grad), bias_grad=(not parser_args.no_bias_grad), bias=(not parser_args.no_bias), m=parser_args.m, n=parser_args.n, k=parser_args.k)
+    main(
+        steps=parser_args.steps,
+        mnk=parser_args.mnk,
+        dtype=parser_args.dtype,
+        device=parser_args.device,
+        weight_grad=(not parser_args.no_weight_grad),
+        input_grad=(not parser_args.no_input_grad),
+        bias_grad=(not parser_args.no_bias_grad),
+        bias=(not parser_args.no_bias),
+        m=parser_args.m,
+        n=parser_args.n,
+        k=parser_args.k,
+    )
