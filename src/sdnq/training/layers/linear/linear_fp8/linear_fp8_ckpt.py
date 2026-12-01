@@ -36,15 +36,27 @@ def fp8_matmul_backward_ckpt(
     output_shape[-1] = input_shape[-1] if input_shape is not None else input.shape[-1]
     grad_output = grad_output.flatten(0,-2)
     if do_grad_input:
-        grad_input = fp8_matmul_dynamic(
-            grad_output,
-            dequantize_symmetric_compiled(weight, scale),
-            svd_up=svd_up,
-            svd_down=svd_down,
-            hadamard=hadamard,
-            output_shape=output_shape,
-            do_input_reshape=False,
-        )
+        if scale.numel() == 1:
+            grad_input = fp8_matmul(
+                grad_output,
+                weight, scale,
+                svd_up=svd_up,
+                svd_down=svd_down,
+                hadamard=hadamard,
+                output_shape=output_shape,
+                do_input_reshape=False,
+                do_transpose=False,
+            )
+        else:
+            grad_input = fp8_matmul_dynamic(
+                grad_output,
+                dequantize_symmetric_compiled(weight, scale),
+                svd_up=svd_up,
+                svd_down=svd_down,
+                hadamard=hadamard,
+                output_shape=output_shape,
+                do_input_reshape=False,
+            )
     if do_grad_weight:
         grad_weight = fp8_matmul(
             grad_output.t(),

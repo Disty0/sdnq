@@ -146,15 +146,28 @@ def int8_matmul_backward(
     grad_input = grad_weight = grad_bias = None
     grad_output = grad_output.flatten(0,-2)
     if do_grad_input:
-        grad_input = int8_matmul_dynamic(
-            grad_output,
-            dequantize_symmetric_compiled(weight, scale) if zero_point is None else dequantize_asymmetric_compiled(weight, scale, zero_point),
-            svd_up=svd_up,
-            svd_down=svd_down,
-            hadamard=hadamard,
-            output_shape=input_shape if input_shape is not None else input.shape,
-            do_input_reshape=False,
-        )
+        if scale.numel() == 1:
+            grad_input = int8_matmul(
+                grad_output,
+                weight, scale,
+                svd_up=svd_up,
+                svd_down=svd_down,
+                zero_point=zero_point,
+                hadamard=hadamard,
+                output_shape=input_shape if input_shape is not None else input.shape,
+                do_input_reshape=False,
+                do_transpose=False,
+            )
+        else:
+            grad_input = int8_matmul_dynamic(
+                grad_output,
+                dequantize_symmetric_compiled(weight, scale) if zero_point is None else dequantize_asymmetric_compiled(weight, scale, zero_point),
+                svd_up=svd_up,
+                svd_down=svd_down,
+                hadamard=hadamard,
+                output_shape=input_shape if input_shape is not None else input.shape,
+                do_input_reshape=False,
+            )
     if do_grad_weight:
         grad_weight = int8_matmul_dynamic(
             grad_output.t(),
