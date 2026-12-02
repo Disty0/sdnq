@@ -359,12 +359,13 @@ def sdnq_attn_bwd_dq_kernel(
                     if k.dtype == tl.int8:
                         ds_scale *= 1.0 / 127.0
                         ds_scale = tl.where(ds_scale <= 2e-38, 1.0, ds_scale)
-                        ds = tl.floor(tl.fma(ds, tl.fdiv(1.0, ds_scale), 0.5)).to(tl.int8)
+                        ds = tl.clamp(tl.floor(tl.fma(ds, tl.fdiv(1.0, ds_scale), 0.5)), -128.0, 127.0).to(tl.int8)
                         dq = tl.fma(tl.dot(ds, k, out_dtype=tl.int32).to(tl.float32), ds_scale, dq)
                     else:
-                        ds_scale *= 1.0 / (65504.0 if k.dtype == tl.float16 else 448.0)
+                        max_val = 65504.0 if k.dtype == tl.float16 else 448.0
+                        ds_scale *= 1.0 / max_val
                         ds_scale = tl.where(ds_scale <= 2e-38, 1.0, ds_scale)
-                        ds = tl.mul(ds, tl.fdiv(1.0, ds_scale)).to(k.dtype)
+                        ds = tl.clamp(tl.mul(ds, tl.fdiv(1.0, ds_scale)), -max_val, max_val).to(k.dtype)
                         if use_fp16_accum and k.dtype == tl.float16:
                             ds_scale *= fp16_scale_dq # pylint: disable=used-before-assignment,possibly-used-before-assignment
                             ds = tl.mul(ds.to(tl.float32), in_scale_dq).to(tl.float16) # pylint: disable=used-before-assignment,possibly-used-before-assignment
@@ -748,12 +749,13 @@ def sdnq_attn_bwd_dkv_kernel(
                         if q.dtype == tl.int8:
                             ds_scale *= 1.0 / 127.0
                             ds_scale = tl.where(ds_scale <= 2e-38, 1.0, ds_scale)
-                            ds = tl.floor(tl.fma(ds, tl.fdiv(1.0, ds_scale), 0.5)).to(tl.int8)
+                            ds = tl.clamp(tl.floor(tl.fma(ds, tl.fdiv(1.0, ds_scale), 0.5)), -128.0, 127.0).to(tl.int8)
                             dk_t = tl.fma(tl.dot(q.T, ds, out_dtype=tl.int32).to(tl.float32), ds_scale, dk_t)
                         else:
-                            ds_scale *= 1.0 / (65504.0 if q.dtype == tl.float16 else 448.0)
+                            max_val = 65504.0 if q.dtype == tl.float16 else 448.0
+                            ds_scale *= 1.0 / max_val
                             ds_scale = tl.where(ds_scale <= 2e-38, 1.0, ds_scale)
-                            ds = tl.mul(ds, tl.fdiv(1.0, ds_scale)).to(q.dtype)
+                            ds = tl.clamp(tl.mul(ds, tl.fdiv(1.0, ds_scale)), -max_val, max_val).to(q.dtype)
                             if use_fp16_accum and q.dtype == tl.float16:
                                 ds_scale *= fp16_scale_dk # pylint: disable=used-before-assignment,possibly-used-before-assignment
                                 ds = tl.mul(ds.to(tl.float32), in_scale_dk).to(tl.float16) # pylint: disable=used-before-assignment,possibly-used-before-assignment
@@ -772,12 +774,13 @@ def sdnq_attn_bwd_dkv_kernel(
                         if do.dtype == tl.int8:
                             p_scale *= 1.0 / 127.0
                             p_scale = tl.where(p_scale <= 2e-38, 1.0, p_scale)
-                            p = tl.floor(tl.fma(p, tl.fdiv(1.0, p_scale), 0.5)).to(tl.int8)
+                            p = tl.clamp(tl.floor(tl.fma(p, tl.fdiv(1.0, p_scale), 0.5)), -128.0, 127.0).to(tl.int8)
                             dv_t = tl.fma(tl.dot(do.T, p, out_dtype=tl.int32).to(tl.float32), p_scale, dv_t)
                         else:
-                            p_scale *= 1.0 / (65504.0 if do.dtype == tl.float16 else 448.0)
+                            max_val = 65504.0 if do.dtype == tl.float16 else 448.0
+                            p_scale *= 1.0 / max_val
                             p_scale = tl.where(p_scale <= 2e-38, 1.0, p_scale)
-                            p = tl.mul(p, tl.fdiv(1.0, p_scale)).to(do.dtype)
+                            p = tl.clamp(tl.mul(p, tl.fdiv(1.0, p_scale)), -max_val, max_val).to(do.dtype)
                             if use_fp16_accum and do.dtype == tl.float16:
                                 p_scale *= fp16_scale_dv # pylint: disable=used-before-assignment,possibly-used-before-assignment
                                 p = tl.mul(p.to(tl.float32), in_scale_dv).to(tl.float16) # pylint: disable=used-before-assignment,possibly-used-before-assignment

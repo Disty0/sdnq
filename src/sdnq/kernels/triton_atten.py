@@ -544,12 +544,13 @@ def sdnq_attn_kernel(
                     if v.dtype == tl.int8:
                         p_scale *= 1.0 / 127.0
                         p_scale = tl.where(p_scale <= 2e-38, 1.0, p_scale)
-                        p = tl.floor(tl.fma(p, tl.fdiv(1.0, p_scale), 0.5)).to(tl.int8)
+                        p = tl.clamp(tl.floor(tl.fma(p, tl.fdiv(1.0, p_scale), 0.5)), -128.0, 127.0).to(tl.int8)
                         acc = tl.fma(tl.dot(p, v, out_dtype=tl.int32).to(tl.float32), p_scale, acc)
                     else:
-                        p_scale *= 1.0 / (65504.0 if v.dtype == tl.float16 else 448.0)
+                        max_val = 65504.0 if v.dtype == tl.float16 else 448.0
+                        p_scale *= 1.0 / max_val
                         p_scale = tl.where(p_scale <= 2e-38, 1.0, p_scale)
-                        p = tl.mul(p, tl.fdiv(1.0, p_scale)).to(v.dtype)
+                        p = tl.clamp(tl.mul(p, tl.fdiv(1.0, p_scale)), -max_val, max_val).to(v.dtype)
                         if use_fp16_accum and v.dtype == tl.float16:
                             p_scale *= fp16_scale_pv # pylint: disable=used-before-assignment,possibly-used-before-assignment
                             p = tl.mul(p.to(tl.float32), in_scale_pv).to(tl.float16) # pylint: disable=used-before-assignment,possibly-used-before-assignment
