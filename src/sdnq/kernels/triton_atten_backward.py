@@ -374,8 +374,7 @@ def sdnq_attn_bwd_dq_kernel(
                         else:
                             dq = tl.fma(tl.dot(ds, k, out_dtype=tl.float32), ds_scale, dq)
                 else:
-                    ds = ds.to(k.dtype)
-                    dq = tl.dot(ds, k, dq, out_dtype=tl.float32)
+                    dq = tl.dot(ds.to(k.dtype), k, dq, out_dtype=tl.float32)
 
     dq *= sm_scale
     dq = dq.to(dq_ptr.type.element_ty)
@@ -764,8 +763,7 @@ def sdnq_attn_bwd_dkv_kernel(
                             else:
                                 dk_t = tl.fma(tl.dot(q.T, ds, out_dtype=tl.float32), ds_scale, dk_t)
                     else:
-                        ds = ds.to(q.dtype)
-                        dk_t = tl.dot(q.T, ds, dk_t, out_dtype=tl.float32)
+                        dk_t = tl.dot(q.T, ds.to(q.dtype), dk_t, out_dtype=tl.float32)
 
                 if do_grad_v:
                     if pv_is_quantized:
@@ -789,8 +787,7 @@ def sdnq_attn_bwd_dkv_kernel(
                             else:
                                 dv_t = tl.fma(tl.dot(do.T, p, out_dtype=tl.float32), p_scale, dv_t)
                     else:
-                        p = p.to(do.dtype)
-                        dv_t = tl.dot(do.T, p, dv_t, out_dtype=tl.float32)
+                        dv_t = tl.dot(do.T, p.to(do.dtype), dv_t, out_dtype=tl.float32)
 
     if do_grad_k:
         dk_t *= sm_scale

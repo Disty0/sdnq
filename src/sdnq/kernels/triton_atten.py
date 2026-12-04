@@ -563,11 +563,9 @@ def sdnq_attn_kernel(
                     v = v.to(tl.float16)
                     acc += tl.dot(p, v, out_dtype=tl.float16).to(tl.float32)
                 else:
-                    p = p.to(v.dtype)
-                    acc = tl.dot(p, v, acc, out_dtype=tl.float32)
+                    acc = tl.dot(p.to(v.dtype), v, acc, out_dtype=tl.float32)
 
-    acc *= tl.fdiv(1.0, l_i[:, None])
-    acc = acc.to(out_ptr.type.element_ty)
+    acc = tl.fdiv(acc, l_i[:, None]).to(out_ptr.type.element_ty)
     if use_tensor_descriptors:
         out_desc = tl.make_tensor_descriptor(out_ptr + offset_q * VHD, shape=[QN, VHD], strides=[VHD, 1], block_shape=[BLOCK_SIZE_M, triton.next_power_of_2(VHD)])
         out_desc.store([start_m_block, 0], acc)
