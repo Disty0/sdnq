@@ -575,7 +575,7 @@ def sdnq_attn_kernel(
         l_i = -tl.add(m_i, tl.log2(l_i))
         if do_mask:
             l_i = tl.where(l_i == float("inf"), 0.0, l_i)
-        l_i = l_i.to(out_ptr.type.element_ty)
+        l_i = l_i.to(lse_ptr.type.element_ty)
         if use_tensor_descriptors_for_scales:
             lse_desc = tl.make_tensor_descriptor(lse_ptr + offset_q, shape=[QN], strides=[1,], block_shape=[BLOCK_SIZE_M])
             lse_desc.store([start_m_block], l_i)
