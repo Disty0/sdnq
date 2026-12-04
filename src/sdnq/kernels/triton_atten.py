@@ -194,7 +194,7 @@ def prune_configs(configs: list[triton.Config], named_args: dict, from_small: bo
         else:
             register_req += 2 * block_size_m * 4 # m_i, l_i
             register_req += max(k_register, v_register) + max(k_scale_register, v_scale_register)
-            register_req += max(mask_register, (3 * block_size_m * 4)) # alpha, m_ij, qk_max / p_sum
+            register_req += max(mask_register, (2 * block_size_m * 4)) # alpha / qk_max, m_ij / p_sum
         register_req = math.ceil(register_req / 4) # 32 bit
 
         num_warps, do_prune = get_num_warps(max(block_size_m, block_size_n), register_req=register_req, warp_props=warp_props, device=device, return_prune=True)
