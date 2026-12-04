@@ -23,7 +23,7 @@ autotune_configs = [
     triton.Config({"BLOCK_SIZE_M": BM, "BLOCK_SIZE_N": BN, "GROUP_SIZE_M": GM}, num_warps=get_num_warps(max(BM, BN)), num_stages=s)
     for BM in [int(BM) for BM in os.environ.get("SDNQ_TRITON_ATTEN_BLOCK_SIZE_M_LIST", "32,64,128,256").replace(" ","").split(",")]
     for BN in [int(BN) for BN in os.environ.get("SDNQ_TRITON_ATTEN_BLOCK_SIZE_N_LIST", "16,32,64").replace(" ","").split(",")]
-    for GM in [int(GM) for GM in os.environ.get("SDNQ_TRITON_ATTEN_GROUP_SIZE_M_LIST", "32" if torch_backend in {"ipex", "xpu"} else "8").replace(" ","").split(",")]
+    for GM in [int(GM) for GM in os.environ.get("SDNQ_TRITON_ATTEN_GROUP_SIZE_M_LIST", "32").replace(" ","").split(",")]
     for s in [int(s) for s in os.environ.get("SDNQ_TRITON_ATTEN_NUM_STAGES_LIST", "2,4" if torch_backend == "cuda" else "1,2").replace(" ","").split(",")]
 ]
 
