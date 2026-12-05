@@ -320,10 +320,10 @@ def sdnq_scaled_mm_kernel(
 def sdnq_scaled_mm(
     a: torch.Tensor,
     b: torch.Tensor,
-    scale_a: torch.Tensor | None,
-    scale_b: torch.Tensor | None,
+    scale_a: torch.Tensor | None = None,
+    scale_b: torch.Tensor | None = None,
     bias: torch.Tensor | None = None,
-    out_dtype: torch.dtype = torch.float32,
+    out_dtype: torch.dtype | None = None,
 ) -> torch.Tensor:
     M, K = a.shape
     K, N = b.shape
@@ -348,6 +348,13 @@ def sdnq_scaled_mm(
     if bias is not None:
         bias = bias.contiguous()
 
+    if out_dtype is None:
+        if scale_a is not None or scale_b is not None or bias is not None:
+            out_dtype = torch.float32
+        elif a.dtype == torch.int8:
+            out_dtype = torch.int32
+        else:
+            out_dtype = torch.float32
     c = torch.empty((M, N), device=a.device, dtype=out_dtype)
     def grid(META):
         return (triton.cdiv(M, META["BLOCK_SIZE_M"]) * triton.cdiv(N, META["BLOCK_SIZE_N"]), )
