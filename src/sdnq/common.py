@@ -360,8 +360,9 @@ weights_dtype_order_full = [
 inference_context = getattr(torch, os.environ.get("SDNQ_INFERENCE_CONTEXT", "no_grad"))
 torch_device = torch.device(
     os.environ.get("SDNQ_DEVICE",
-        "xpu" if hasattr(torch,"xpu") and torch.xpu.is_available()
-        else "mps" if hasattr(torch,"mps") and hasattr(torch.mps, "is_available") and torch.mps.is_available()
+        "xpu" if (hasattr(torch,"xpu") and torch.xpu.is_available())
+        else "mps" if (hasattr(torch,"mps") and hasattr(torch.mps, "is_available") and torch.mps.is_available())
+        else "vulkan" if (hasattr(torch,"vulkan") and hasattr(torch.vulkan, "is_available") and torch.vulkan.is_available())
         else "cuda" if torch.cuda.is_available()
         else "cpu"
     ).lower()
@@ -386,19 +387,24 @@ else:
 
 if os.environ.get("SDNQ_DTYPE", None) is not None:
     torch_device_dtype = getattr(torch, os.environ.get("SDNQ_DTYPE"))
-elif bool(torch_backend == "rocm" and gfx_version < 0x1100): # rdna2
+elif torch_backend == "vulkan" or (torch_backend == "rocm" and gfx_version < 0x1100): # rdna2
     torch_device_dtype = torch.float16
 elif torch_backend == "cpu":
     torch_device_dtype = torch.float32
 else:
     torch_device_dtype = torch.bfloat16
 
+if os.environ.get("SDNQ_TORCH_COMPILE_BACKEND", None) is not None:
+    torch_compile_backend = os.environ.get("SDNQ_TORCH_COMPILE_BACKEND", "inductor")
+else:
+    torch_compile_backend = "aot_eager" if torch_backend == "vulkan" else None
+
 
 if os.environ.get("SDNQ_USE_TORCH_COMPILE", None) is None:
     try:
         if torch._dynamo.config.disable:
             use_torch_compile = False
-        elif torch_backend == "cpu": # CPUs can use torch.compile / Inductor without Triton
+        elif torch_compile_backend is not None or torch_backend == "cpu": # CPUs can use torch.compile / Inductor without Triton
             use_torch_compile = True
         else:
             from torch.utils._triton import has_triton as torch_has_triton
@@ -411,7 +417,10 @@ if os.environ.get("SDNQ_USE_TORCH_COMPILE", None) is None:
         try:
             def test_triton_func(a,b,c):
                 return a * b + c
-            test_triton_func = torch.compile(test_triton_func, fullgraph=True)
+            compile_test_kwargs = {"fullgraph": True}
+            if torch_compile_backend is not None:
+                compile_test_kwargs["backend"] = torch_compile_backend
+            test_triton_func = torch.compile(test_triton_func, **compile_test_kwargs)
             test_triton_func(torch.randn(32, device=torch_device), torch.randn(32, device=torch_device), torch.randn(32, device=torch_device))
             use_torch_compile = True
         except Exception as e:
@@ -442,6 +451,8 @@ if use_torch_compile:
             kwargs["fullgraph"] = True
         if kwargs.get("dynamic", None) is None:
             kwargs["dynamic"] = False
+        if kwargs.get("backend", None) is None and torch_compile_backend is not None:
+            kwargs["backend"] = torch_compile_backend
         if (torch_version[0] > 2 or (torch_version[0] == 2 and torch_version[1] >= 12)) and kwargs.get("recompile_limit", None) is None:
             kwargs["recompile_limit"] = max(8192, getattr(torch._dynamo.config, "recompile_limit", 0))
         if os.environ.get("SDNQ_COMPILE_KWARGS", None) is not None:

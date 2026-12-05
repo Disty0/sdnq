@@ -13,7 +13,7 @@ def get_device_name(device: torch.device):
         extra_device_str = str(OV_DEVICE) + " of "
     else:
         extra_device_str = ""
-    if device.type in {"xpu", "cuda"}:
+    if device.type in {"xpu", "cuda", "vulkan"}:
         return extra_device_str + getattr(torch, device.type).get_device_name(device)
     try:
         import cpuinfo
@@ -29,7 +29,7 @@ def do_nothing(*args, **kwargs): # pylint: disable=unused-argument
 
 def get_sync_func(device: torch.device):
     device = torch.device(device)
-    if device.type in {"xpu", "cuda"}:
+    if device.type in {"xpu", "cuda", "vulkan"}:
         return getattr(torch, device.type).synchronize
     return do_nothing
 
