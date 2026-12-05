@@ -3,7 +3,7 @@ import platform
 
 import torch
 try:
-    import torchvulkan
+    import torchvulkan # pylint: disable=unused-import # noqa: F401
 except Exception:
     pass
 
