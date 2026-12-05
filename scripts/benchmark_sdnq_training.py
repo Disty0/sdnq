@@ -4,6 +4,11 @@ import time
 import platform
 
 import torch
+try:
+    import torchvulkan
+except Exception:
+    pass
+
 from tqdm import tqdm
 
 
