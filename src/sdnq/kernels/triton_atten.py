@@ -390,6 +390,9 @@ def sdnq_attn_kernel(
         if qk_is_quantized:
             q_scale = tl.load(q_scale_ptr + offset_q + offs_m[:, None], mask=offs_m[:, None] < QN, other=0.0).to(tl.float32)
 
+    if qk_is_quantized:
+        q_scale *= log2_sm_scale
+
     if do_mask:
         if use_tensor_descriptors_for_masks:
             offset_mask = off_z_64 * ((MH * MQN) if (MZ != 1 and QZ != 1) else 0) + off_h_64 * (MQN if (MH != 1 and QH != 1) else 0)
@@ -443,6 +446,7 @@ def sdnq_attn_kernel(
             in_scale_qk = 1.0 / (65536.0 * KHD)**0.5
             fp16_scale_qk = fp16_scale_qk * log2_sm_scale
             q = tl.mul(q.to(tl.float32), in_scale_qk).to(tl.float16)
+            q_scale *= fp16_scale_qk
         if pv_is_quantized and v_ptr.type.element_ty == tl.float16:
             fp16_scale_pv = 65536.0 * BLOCK_SIZE_N
             in_scale_pv = 1.0 / (65536.0 * BLOCK_SIZE_N)**0.5
@@ -499,14 +503,16 @@ def sdnq_attn_kernel(
                     else:
                         k_scale = tl.load(k_scale_ptr + offset_k + offs_n[None, :], mask=offs_n[None, :] < KN, other=0.0).to(tl.float32)
                     if q.dtype == tl.int8:
-                        qk = tl.mul(tl.mul(tl.mul(tl.dot(q, k, out_dtype=tl.int32).to(tl.float32), q_scale), k_scale), log2_sm_scale) #pylint: disable=used-before-assignment,possibly-used-before-assignment
+                        qk = tl.dot(q, k, out_dtype=tl.int32).to(tl.float32) #pylint: disable=used-before-assignment,possibly-used-before-assignment
                     elif use_fp16_accum and q.dtype == tl.float16:
                         k = tl.mul(k.to(tl.float32), in_scale_qk).to(tl.float16)
-                        qk = tl.mul(tl.mul(tl.mul(tl.dot(q, k, out_dtype=tl.float16).to(tl.float32), q_scale), k_scale), fp16_scale_qk)
+                        qk = tl.dot(q, k, out_dtype=tl.float16).to(tl.float32)
                     else:
-                        qk = tl.mul(tl.mul(tl.mul(tl.dot(q, k, out_dtype=tl.float32), q_scale), k_scale), log2_sm_scale)
+                        qk = tl.dot(q, k, out_dtype=tl.float32)
+                    qk *= tl.mul(q_scale, k_scale)
                 else:
-                    qk = tl.mul(tl.dot(q, k, out_dtype=tl.float32), log2_sm_scale)
+                    qk = tl.dot(q, k, out_dtype=tl.float32)
+                    qk *= log2_sm_scale
 
                 if is_causal and start_m_block < (start_n + BLOCK_SIZE_N):
                     qk = tl.where(offs_m[:, None] >= offs_n[None, :], qk, float("-inf"))
@@ -545,7 +551,7 @@ def sdnq_attn_kernel(
                         p_scale *= 1.0 / 127.0
                         p_scale = tl.where(p_scale <= 2e-38, 1.0, p_scale)
                         p = tl.clamp(tl.floor(tl.fma(p, tl.fdiv(1.0, p_scale), 0.5)), -128.0, 127.0).to(tl.int8)
-                        acc = tl.fma(tl.dot(p, v, out_dtype=tl.int32).to(tl.float32), p_scale, acc)
+                        pv = tl.dot(p, v, out_dtype=tl.int32).to(tl.float32)
                     else:
                         max_val = 65504.0 if v.dtype == tl.float16 else 448.0
                         p_scale *= 1.0 / max_val
@@ -555,13 +561,12 @@ def sdnq_attn_kernel(
                             p_scale *= fp16_scale_pv # pylint: disable=used-before-assignment,possibly-used-before-assignment
                             p = tl.mul(p.to(tl.float32), in_scale_pv).to(tl.float16) # pylint: disable=used-before-assignment,possibly-used-before-assignment
                             v = tl.mul(v.to(tl.float32), in_scale_pv).to(tl.float16) # pylint: disable=used-before-assignment,possibly-used-before-assignment
-                            acc = tl.fma(tl.dot(p, v, out_dtype=tl.float16).to(tl.float32), p_scale, acc)
+                            pv = tl.dot(p, v, out_dtype=tl.float16).to(tl.float32)
                         else:
-                            acc = tl.fma(tl.dot(p, v, out_dtype=tl.float32), p_scale, acc)
+                            pv = tl.dot(p, v, out_dtype=tl.float32)
+                    acc = tl.fma(pv, p_scale, acc)
                 elif use_fp16_accum:
-                    p = p.to(tl.float16)
-                    v = v.to(tl.float16)
-                    acc += tl.dot(p, v, out_dtype=tl.float16).to(tl.float32)
+                    acc += tl.dot(p.to(tl.float16), v.to(tl.float16), out_dtype=tl.float16).to(tl.float32)
                 else:
                     acc = tl.dot(p.to(v.dtype), v, acc, out_dtype=tl.float32)
 

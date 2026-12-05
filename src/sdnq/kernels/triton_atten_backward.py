@@ -248,13 +248,14 @@ def sdnq_attn_bwd_dq_kernel(
             fp16_scale_qk = 65536.0 * KHD
             in_scale_qk = 1.0 / (65536.0 * KHD)**0.5
             q = tl.mul(q.to(tl.float32), in_scale_qk).to(tl.float16)
+            q_scale *= fp16_scale_qk
             fp16_scale_dq = 65536.0 * BLOCK_SIZE_N
             in_scale_dq = 1.0 / (65536.0 * BLOCK_SIZE_N)**0.5
         if pv_is_quantized and v_ptr.type.element_ty == tl.float16:
             fp16_scale_pv = 65536.0 * VHD
             in_scale_pv = 1.0 / (65536.0 * VHD)**0.5
             do = tl.mul(do.to(tl.float32), in_scale_pv).to(tl.float16)
-            do_scale = tl.mul(do_scale, fp16_scale_pv)
+            do_scale *= fp16_scale_pv
 
     for tile in tl.range(0, num_tiles):
         if do_block_mask:
@@ -306,12 +307,13 @@ def sdnq_attn_bwd_dq_kernel(
                     else:
                         k_scale = tl.load(k_scale_ptr + offset_k + offs_n[None, :], mask=offs_n[None, :] < KN, other=0.0).to(tl.float32)
                     if q.dtype == tl.int8:
-                        qk = tl.mul(tl.mul(tl.dot(q, k, out_dtype=tl.int32).to(tl.float32), q_scale), k_scale) #pylint: disable=used-before-assignment,possibly-used-before-assignment
+                        qk = tl.dot(q, k, out_dtype=tl.int32).to(tl.float32) #pylint: disable=used-before-assignment,possibly-used-before-assignment
                     elif use_fp16_accum and q.dtype == tl.float16:
                         k_qk = tl.mul(k.to(tl.float32), in_scale_qk).to(tl.float16)
-                        qk = tl.mul(tl.mul(tl.mul(tl.dot(q, k_qk, out_dtype=tl.float16).to(tl.float32), q_scale), k_scale), fp16_scale_qk) #pylint: disable=used-before-assignment,possibly-used-before-assignment
+                        qk = tl.dot(q, k_qk, out_dtype=tl.float16).to(tl.float32) #pylint: disable=used-before-assignment,possibly-used-before-assignment
                     else:
-                        qk = tl.mul(tl.mul(tl.dot(q, k, out_dtype=tl.float32), q_scale), k_scale)
+                        qk = tl.dot(q, k, out_dtype=tl.float32)
+                    qk *= tl.mul(q_scale, k_scale)
                 else:
                     qk = tl.dot(q, k, out_dtype=tl.float32)
 
@@ -338,13 +340,14 @@ def sdnq_attn_bwd_dq_kernel(
                     else:
                         v_scale = tl.load(v_scale_ptr + offset_v + offs_n[None, :], mask=offs_n[None, :] < VN, other=0.0).to(tl.float32)
                     if do.dtype == tl.int8:
-                        dp = tl.mul(tl.mul(tl.dot(do, v, out_dtype=tl.int32).to(tl.float32), do_scale), v_scale)
+                        dp = tl.dot(do, v, out_dtype=tl.int32).to(tl.float32)
                     else:
                         if use_fp16_accum and v.dtype == tl.float16:
                             v = tl.mul(v.to(tl.float32), in_scale_pv).to(tl.float16)
-                            dp = tl.mul(tl.mul(tl.dot(do, v, out_dtype=tl.float16).to(tl.float32), do_scale), v_scale)
+                            dp = tl.dot(do, v, out_dtype=tl.float16).to(tl.float32)
                         else:
-                            dp = tl.mul(tl.mul(tl.dot(do, v, out_dtype=tl.float32), do_scale), v_scale)
+                            dp = tl.dot(do, v, out_dtype=tl.float32)
+                    dp *= tl.mul(do_scale, v_scale)
                 else:
                     dp = tl.dot(do, v, out_dtype=tl.float32)
                 ds = tl.mul(p, tl.sub(dp, delta))
@@ -360,7 +363,7 @@ def sdnq_attn_bwd_dq_kernel(
                         ds_scale *= 1.0 / 127.0
                         ds_scale = tl.where(ds_scale <= 2e-38, 1.0, ds_scale)
                         ds = tl.clamp(tl.floor(tl.fma(ds, tl.fdiv(1.0, ds_scale), 0.5)), -128.0, 127.0).to(tl.int8)
-                        dq = tl.fma(tl.dot(ds, k, out_dtype=tl.int32).to(tl.float32), ds_scale, dq)
+                        dsk = tl.dot(ds, k, out_dtype=tl.int32).to(tl.float32)
                     else:
                         max_val = 65504.0 if k.dtype == tl.float16 else 448.0
                         ds_scale *= 1.0 / max_val
@@ -370,9 +373,10 @@ def sdnq_attn_bwd_dq_kernel(
                             ds_scale *= fp16_scale_dq # pylint: disable=used-before-assignment,possibly-used-before-assignment
                             ds = tl.mul(ds.to(tl.float32), in_scale_dq).to(tl.float16) # pylint: disable=used-before-assignment,possibly-used-before-assignment
                             k = tl.mul(k.to(tl.float32), in_scale_dq).to(tl.float16) # pylint: disable=used-before-assignment,possibly-used-before-assignment
-                            dq = tl.fma(tl.dot(ds, k, out_dtype=tl.float16).to(tl.float32), ds_scale, dq)
+                            dsk = tl.dot(ds, k, out_dtype=tl.float16).to(tl.float32)
                         else:
-                            dq = tl.fma(tl.dot(ds, k, out_dtype=tl.float32), ds_scale, dq)
+                            dsk = tl.dot(ds, k, out_dtype=tl.float32)
+                    dq = tl.fma(dsk, ds_scale, dq)
                 else:
                     dq = tl.dot(ds.to(k.dtype), k, dq, out_dtype=tl.float32)
 
@@ -565,13 +569,14 @@ def sdnq_attn_bwd_dkv_kernel(
             fp16_scale_qk = 65536.0 * KHD
             in_scale_qk = 1.0 / (65536.0 * KHD)**0.5
             k = tl.mul(k.to(tl.float32), in_scale_qk).to(tl.float16)
+            k_scale *= fp16_scale_qk
             fp16_scale_dk = 65536.0 * BLOCK_SIZE_M
             in_scale_dk = 1.0 / (65536.0 * BLOCK_SIZE_M)**0.5
         if pv_is_quantized and v_ptr.type.element_ty == tl.float16:
             fp16_scale_pv = 65536.0 * VHD
             in_scale_pv = 1.0 / (65536.0 * VHD)**0.5
             v = tl.mul(v.to(tl.float32), in_scale_pv).to(tl.float16)
-            v_scale = tl.mul(v_scale, fp16_scale_pv)
+            v_scale *= fp16_scale_pv
             fp16_scale_dv = 65536.0 * BLOCK_SIZE_M
             in_scale_dv = 1.0 / (65536.0 * BLOCK_SIZE_M)**0.5
 
@@ -686,12 +691,13 @@ def sdnq_attn_bwd_dkv_kernel(
                     else:
                         q_scale = tl.load(q_scale_ptr + offset_q + offs_m[:, None], mask=offs_m[:, None] < QN, other=0.0).to(tl.float32)
                     if q.dtype == tl.int8:
-                        qk = tl.mul(tl.mul(tl.dot(q, k, out_dtype=tl.int32).to(tl.float32), q_scale), k_scale) #pylint: disable=used-before-assignment,possibly-used-before-assignment
+                        qk = tl.dot(q, k, out_dtype=tl.int32).to(tl.float32) #pylint: disable=used-before-assignment,possibly-used-before-assignment
                     elif use_fp16_accum and q.dtype == tl.float16:
                         q_k = tl.mul(q.to(tl.float32), in_scale_qk).to(tl.float16)
-                        qk = tl.mul(tl.mul(tl.mul(tl.dot(q_k, k, out_dtype=tl.float16).to(tl.float32), q_scale), k_scale), fp16_scale_qk) #pylint: disable=used-before-assignment,possibly-used-before-assignment
+                        qk = tl.dot(q_k, k, out_dtype=tl.float16).to(tl.float32) #pylint: disable=used-before-assignment,possibly-used-before-assignment
                     else:
-                        qk = tl.mul(tl.mul(tl.dot(q, k, out_dtype=tl.float32), q_scale), k_scale)
+                        qk = tl.dot(q, k, out_dtype=tl.float32)
+                    qk *= tl.mul(q_scale, k_scale)
                 else:
                     qk = tl.dot(q, k, out_dtype=tl.float32)
 
@@ -727,12 +733,13 @@ def sdnq_attn_bwd_dkv_kernel(
                 if do_grad_k:
                     if pv_is_quantized:
                         if do.dtype == tl.int8:
-                            dp = tl.mul(tl.mul(tl.dot(do, v, out_dtype=tl.int32).to(tl.float32), do_scale), v_scale)
+                            dp = tl.dot(do, v, out_dtype=tl.int32).to(tl.float32)
                         elif use_fp16_accum and v.dtype == tl.float16:
                             do_pv = tl.mul(do.to(tl.float32), in_scale_pv).to(tl.float16)
-                            dp = tl.mul(tl.mul(tl.dot(do_pv, v, out_dtype=tl.float16).to(tl.float32), do_scale), v_scale)
+                            dp = tl.dot(do_pv, v, out_dtype=tl.float16).to(tl.float32)
                         else:
-                            dp = tl.mul(tl.mul(tl.dot(do, v, out_dtype=tl.float32), do_scale), v_scale)
+                            dp = tl.dot(do, v, out_dtype=tl.float32)
+                        dp *= tl.mul(do_scale, v_scale)
                     else:
                         dp = tl.dot(do, v, out_dtype=tl.float32)
 
@@ -749,7 +756,7 @@ def sdnq_attn_bwd_dkv_kernel(
                             ds_scale *= 1.0 / 127.0
                             ds_scale = tl.where(ds_scale <= 2e-38, 1.0, ds_scale)
                             ds = tl.clamp(tl.floor(tl.fma(ds, tl.fdiv(1.0, ds_scale), 0.5)), -128.0, 127.0).to(tl.int8)
-                            dk_t = tl.fma(tl.dot(q.T, ds, out_dtype=tl.int32).to(tl.float32), ds_scale, dk_t)
+                            dsq = tl.dot(q.T, ds, out_dtype=tl.int32).to(tl.float32)
                         else:
                             max_val = 65504.0 if q.dtype == tl.float16 else 448.0
                             ds_scale *= 1.0 / max_val
@@ -759,9 +766,10 @@ def sdnq_attn_bwd_dkv_kernel(
                                 ds_scale *= fp16_scale_dk # pylint: disable=used-before-assignment,possibly-used-before-assignment
                                 ds = tl.mul(ds.to(tl.float32), in_scale_dk).to(tl.float16) # pylint: disable=used-before-assignment,possibly-used-before-assignment
                                 q_dk = tl.mul(q.to(tl.float32), in_scale_dk).to(tl.float16) # pylint: disable=used-before-assignment,possibly-used-before-assignment
-                                dk_t = tl.fma(tl.dot(q_dk.T, ds, out_dtype=tl.float16).to(tl.float32), ds_scale, dk_t)
+                                dsq = tl.dot(q_dk.T, ds, out_dtype=tl.float16).to(tl.float32)
                             else:
-                                dk_t = tl.fma(tl.dot(q.T, ds, out_dtype=tl.float32), ds_scale, dk_t)
+                                dsq = tl.dot(q.T, ds, out_dtype=tl.float32)
+                        dk_t = tl.fma(dsq, ds_scale, dk_t)
                     else:
                         dk_t = tl.dot(q.T, ds.to(q.dtype), dk_t, out_dtype=tl.float32)
 
@@ -773,7 +781,7 @@ def sdnq_attn_bwd_dkv_kernel(
                             p_scale *= 1.0 / 127.0
                             p_scale = tl.where(p_scale <= 2e-38, 1.0, p_scale)
                             p = tl.clamp(tl.floor(tl.fma(p, tl.fdiv(1.0, p_scale), 0.5)), -128.0, 127.0).to(tl.int8)
-                            dv_t = tl.fma(tl.dot(do.T, p, out_dtype=tl.int32).to(tl.float32), p_scale, dv_t)
+                            dop = tl.dot(do.T, p, out_dtype=tl.int32).to(tl.float32)
                         else:
                             max_val = 65504.0 if do.dtype == tl.float16 else 448.0
                             p_scale *= 1.0 / max_val
@@ -783,9 +791,10 @@ def sdnq_attn_bwd_dkv_kernel(
                                 p_scale *= fp16_scale_dv # pylint: disable=used-before-assignment,possibly-used-before-assignment
                                 p = tl.mul(p.to(tl.float32), in_scale_dv).to(tl.float16) # pylint: disable=used-before-assignment,possibly-used-before-assignment
                                 do_dv = tl.mul(do.to(tl.float32), in_scale_dv).to(tl.float16) # pylint: disable=used-before-assignment,possibly-used-before-assignment
-                                dv_t = tl.fma(tl.dot(do_dv.T, p, out_dtype=tl.float16).to(tl.float32), p_scale, dv_t)
+                                dop = tl.dot(do_dv.T, p, out_dtype=tl.float16).to(tl.float32)
                             else:
-                                dv_t = tl.fma(tl.dot(do.T, p, out_dtype=tl.float32), p_scale, dv_t)
+                                dop = tl.dot(do.T, p, out_dtype=tl.float32)
+                        dv_t = tl.fma(dop, p_scale, dv_t)
                     else:
                         dv_t = tl.dot(do.T, p.to(do.dtype), dv_t, out_dtype=tl.float32)
 
