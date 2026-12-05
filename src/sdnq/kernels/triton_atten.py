@@ -390,9 +390,6 @@ def sdnq_attn_kernel(
         if qk_is_quantized:
             q_scale = tl.load(q_scale_ptr + offset_q + offs_m[:, None], mask=offs_m[:, None] < QN, other=0.0).to(tl.float32)
 
-    if qk_is_quantized:
-        q_scale *= log2_sm_scale # pylint: disable=undefined-variable
-
     if do_mask:
         if use_tensor_descriptors_for_masks:
             offset_mask = off_z_64 * ((MH * MQN) if (MZ != 1 and QZ != 1) else 0) + off_h_64 * (MQN if (MH != 1 and QH != 1) else 0)
@@ -444,7 +441,6 @@ def sdnq_attn_kernel(
         if qk_is_quantized and q_ptr.type.element_ty == tl.float16:
             fp16_scale_qk = 65536.0 * KHD
             in_scale_qk = 1.0 / (65536.0 * KHD)**0.5
-            fp16_scale_qk = fp16_scale_qk * log2_sm_scale
             q = tl.mul(q.to(tl.float32), in_scale_qk).to(tl.float16)
             q_scale *= fp16_scale_qk
         if pv_is_quantized and v_ptr.type.element_ty == tl.float16:
@@ -509,10 +505,11 @@ def sdnq_attn_kernel(
                         qk = tl.dot(q, k, out_dtype=tl.float16).to(tl.float32)
                     else:
                         qk = tl.dot(q, k, out_dtype=tl.float32)
-                    qk *= tl.mul(q_scale, k_scale)
+                    qk *= q_scale
+                    qk *= k_scale
                 else:
                     qk = tl.dot(q, k, out_dtype=tl.float32)
-                    qk *= log2_sm_scale
+                qk *= log2_sm_scale
 
                 if is_causal and start_m_block < (start_n + BLOCK_SIZE_N):
                     qk = tl.where(offs_m[:, None] >= offs_n[None, :], qk, float("-inf"))

@@ -313,7 +313,8 @@ def sdnq_attn_bwd_dq_kernel(
                         qk = tl.dot(q, k_qk, out_dtype=tl.float16).to(tl.float32) #pylint: disable=used-before-assignment,possibly-used-before-assignment
                     else:
                         qk = tl.dot(q, k, out_dtype=tl.float32)
-                    qk *= tl.mul(q_scale, k_scale)
+                    qk *= q_scale
+                    qk *= k_scale
                 else:
                     qk = tl.dot(q, k, out_dtype=tl.float32)
 
@@ -347,7 +348,8 @@ def sdnq_attn_bwd_dq_kernel(
                             dp = tl.dot(do, v, out_dtype=tl.float16).to(tl.float32)
                         else:
                             dp = tl.dot(do, v, out_dtype=tl.float32)
-                    dp *= tl.mul(do_scale, v_scale)
+                    dp *= do_scale
+                    dp *= v_scale
                 else:
                     dp = tl.dot(do, v, out_dtype=tl.float32)
                 ds = tl.mul(p, tl.sub(dp, delta))
@@ -697,7 +699,8 @@ def sdnq_attn_bwd_dkv_kernel(
                         qk = tl.dot(q_k, k, out_dtype=tl.float16).to(tl.float32) #pylint: disable=used-before-assignment,possibly-used-before-assignment
                     else:
                         qk = tl.dot(q, k, out_dtype=tl.float32)
-                    qk *= tl.mul(q_scale, k_scale)
+                    qk *= q_scale
+                    qk *= k_scale
                 else:
                     qk = tl.dot(q, k, out_dtype=tl.float32)
 
@@ -739,7 +742,8 @@ def sdnq_attn_bwd_dkv_kernel(
                             dp = tl.dot(do_pv, v, out_dtype=tl.float16).to(tl.float32)
                         else:
                             dp = tl.dot(do, v, out_dtype=tl.float32)
-                        dp *= tl.mul(do_scale, v_scale)
+                        dp *= do_scale
+                        dp *= v_scale
                     else:
                         dp = tl.dot(do, v, out_dtype=tl.float32)
 
