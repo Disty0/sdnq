@@ -62,23 +62,13 @@ else:
     openvino_fp_mm = None
 
 
-if use_triton_mm:
+if use_triton_mm or use_triton_scaled_mm:
     try:
-        from .kernels.triton_mm import sdnq_triton_mm
+        from .kernels.triton_scaled_mm import sdnq_scaled_mm
         if is_fp8_mm_supported:
             use_tensorwise_fp8_matmul = True
     except Exception as e:
         use_triton_mm = False
-        sdnq_triton_mm = None
-        logger.warning(f"SDNQ: Triton MM kernels are not available! Falling back to PyTorch Eager kernels. Error message: {e}")
-else:
-    sdnq_triton_mm = None
-
-
-if use_triton_scaled_mm:
-    try:
-        from .kernels.triton_scaled_mm import sdnq_scaled_mm
-    except Exception as e:
         use_triton_scaled_mm = False
         sdnq_scaled_mm = None
         logger.warning(f"SDNQ: Triton Scaled MM kernels are not available! Falling back to PyTorch Eager kernels. Error message: {e}")
@@ -94,11 +84,10 @@ else:
 if os.environ.get("SDNQ_USE_CONTIGUOUS_MM", None) is None:
     use_contiguous_int8_mm = bool(is_rdna2_and_older or torch_backend in {"ipex", "xpu", "cpu", "mps", "openvino", "zluda"})
     use_contiguous_fp16_mm = bool(use_contiguous_int8_mm or (torch_backend == "rocm" and torch_version[0] == 2 and torch_version[1] <= 13))
-    use_contiguous_fp8_mm = bool(use_contiguous_fp16_mm and not is_fp8_mm_supported)
 else:
     use_contiguous_int8_mm = bool(os.environ.get("SDNQ_USE_CONTIGUOUS_MM", "0").lower() not in {"0", "false", "no"})
     use_contiguous_fp16_mm = use_contiguous_int8_mm
-    use_contiguous_fp8_mm = bool(use_contiguous_fp16_mm and (use_triton_mm or not is_fp8_mm_supported))
+use_contiguous_fp8_mm = bool((use_contiguous_fp16_mm and not is_fp8_mm_supported) or (use_contiguous_int8_mm and (use_triton_mm or use_triton_scaled_mm)))
 
 
 def int_mm_torch(a: torch.Tensor, b: torch.Tensor, out_dtype: torch.dtype = torch.int32) -> torch.FloatTensor:
@@ -156,54 +145,51 @@ def fp_scaled_mm_torch(a: torch.Tensor, b: torch.Tensor, scale_a: torch.Tensor, 
 
 
 def int_mm_func(a: torch.Tensor, b: torch.Tensor, out_dtype: torch.dtype = torch.int32) -> torch.FloatTensor:
-    if sdnq_triton_mm is not None and a.device.type in {"cuda", "xpu"}:
-        return sdnq_triton_mm(a, b, out_dtype=out_dtype)
-    elif openvino_int_mm is not None and a.device.type == "cpu":
+    if use_triton_mm and a.device.type in {"cuda", "xpu"}:
+        return sdnq_scaled_mm(a, b, None, None, out_dtype=out_dtype)
+    elif use_openvino_mm and a.device.type == "cpu":
         return openvino_int_mm(a, b, out_dtype=out_dtype)
     else:
         return int_mm_torch(a, b, out_dtype=out_dtype)
 
 
 def fp8_mm_func(a: torch.Tensor, b: torch.Tensor, out_dtype: torch.dtype = torch.float32) -> torch.FloatTensor:
-    if is_fp8_mm_supported:
-        if sdnq_triton_mm is not None and a.device.type in {"cuda", "xpu"}:
-            return sdnq_triton_mm(a, b, out_dtype=out_dtype)
-        elif openvino_fp_mm is not None and a.device.type == "cpu":
-            return openvino_fp_mm(a, b, out_dtype=out_dtype)
+    if use_openvino_mm and a.device.type == "cpu":
+        return openvino_fp_mm(a, b, out_dtype=out_dtype)
+    elif is_fp8_mm_supported:
+        if use_triton_mm and a.device.type in {"cuda", "xpu"}:
+            return sdnq_scaled_mm(a, b, None, None, out_dtype=out_dtype)
         else:
             return fp8_mm_torch(a, b, out_dtype=out_dtype)
     else:
-        if openvino_fp_mm is not None and a.device.type == "cpu":
-            return openvino_fp_mm(a, b, out_dtype=out_dtype)
-        else:
-            return fp_mm_torch(a, b, out_dtype=out_dtype)
+        return fp_mm_torch(a, b, out_dtype=out_dtype)
 
 
 def fp_mm_func(a: torch.Tensor, b: torch.Tensor, out_dtype: torch.dtype = torch.float32) -> torch.FloatTensor:
-    if sdnq_triton_mm is not None and a.device.type in {"cuda", "xpu"}:
-        return sdnq_triton_mm(a, b, out_dtype=out_dtype)
-    elif openvino_fp_mm is not None and a.device.type == "cpu":
+    if use_triton_mm and a.device.type in {"cuda", "xpu"}:
+        return sdnq_scaled_mm(a, b, None, None, out_dtype=out_dtype)
+    elif use_openvino_mm and a.device.type == "cpu":
         return openvino_fp_mm(a, b, out_dtype=out_dtype)
     else:
         return fp_mm_torch(a, b, out_dtype=out_dtype)
 
 
 def int_scaled_mm_func(a: torch.Tensor, b: torch.Tensor, scale_a: torch.Tensor, scale_b: torch.Tensor, bias: torch.FloatTensor | None = None, out_dtype: torch.dtype = torch.float32) -> torch.FloatTensor:
-    if sdnq_scaled_mm is not None and a.device.type in {"cuda", "xpu"}:
+    if use_triton_scaled_mm and a.device.type in {"cuda", "xpu"}:
         return sdnq_scaled_mm(a, b, scale_a, scale_b, bias=bias, out_dtype=out_dtype)
     else:
         return int_scaled_mm_torch(a, b, scale_a, scale_b, bias=bias, out_dtype=out_dtype)
 
 
 def fp8_scaled_mm_func(a: torch.Tensor, b: torch.Tensor, scale_a: torch.Tensor, scale_b: torch.Tensor, bias: torch.FloatTensor | None = None, out_dtype: torch.dtype = torch.float32) -> torch.FloatTensor:
-    if is_fp8_mm_supported and sdnq_scaled_mm is not None and a.device.type in {"cuda", "xpu"}:
+    if is_fp8_mm_supported and use_triton_scaled_mm and a.device.type in {"cuda", "xpu"}:
         return sdnq_scaled_mm(a, b, scale_a, scale_b, bias=bias, out_dtype=out_dtype)
     else:
         return fp8_scaled_mm_torch(a, b, scale_a, scale_b, bias=bias, out_dtype=out_dtype)
 
 
 def fp_scaled_mm_func(a: torch.Tensor, b: torch.Tensor, scale_a: torch.Tensor, scale_b: torch.Tensor, bias: torch.FloatTensor | None = None, out_dtype: torch.dtype = torch.float32) -> torch.FloatTensor:
-    if sdnq_scaled_mm is not None and a.device.type in {"cuda", "xpu"}:
+    if use_triton_scaled_mm and a.device.type in {"cuda", "xpu"}:
         return sdnq_scaled_mm(a, b, scale_a, scale_b, bias=bias, out_dtype=out_dtype)
     else:
         return fp_scaled_mm_torch(a, b, scale_a, scale_b, bias=bias, out_dtype=out_dtype)

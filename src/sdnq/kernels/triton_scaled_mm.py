@@ -211,8 +211,8 @@ def sdnq_scaled_mm_kernel(
     tl.assume(GROUP_SIZE_M > 0)
     tl.assume(bias_ndim >= 0 and bias_ndim <= 2) # pylint: disable=consider-using-in
     tl.assume(b_is_contiguous == 0 or b_is_contiguous == 1) # pylint: disable=consider-using-in
-    tl.assume(scale_a_is_tensorwise == 0 or scale_a_is_tensorwise == 1) # pylint: disable=consider-using-in
-    tl.assume(scale_b_is_tensorwise == 0 or scale_b_is_tensorwise == 1) # pylint: disable=consider-using-in
+    tl.assume(scale_a_is_tensorwise == 0 or scale_a_is_tensorwise == 1 or scale_a_is_tensorwise == -1) # pylint: disable=consider-using-in
+    tl.assume(scale_b_is_tensorwise == 0 or scale_b_is_tensorwise == 1 or scale_b_is_tensorwise == -1) # pylint: disable=consider-using-in
     tl.assume(use_fp16_accum == 0 or use_fp16_accum == 1) # pylint: disable=consider-using-in
     tl.assume(use_tensor_descriptors == 0 or use_tensor_descriptors == 1) # pylint: disable=consider-using-in
 
@@ -268,26 +268,29 @@ def sdnq_scaled_mm_kernel(
 
     accumulator = accumulator.to(tl.float32)
     if use_fp16_accum and a_ptr.type.element_ty == tl.float16:
-        accumulator = tl.mul(accumulator, fp16_scale)
+        accumulator *= fp16_scale
 
-    if scale_a_is_tensorwise:
-        scale_a = tl.load(scale_a_ptr).to(tl.float32)
-    else:
-        if use_tensor_descriptors:
-            scale_a_desc = tl.make_tensor_descriptor(base=scale_a_ptr, shape=(M,), strides=(1,), block_shape=(BLOCK_SIZE_M,))
-            scale_a = scale_a_desc.load([off_m])[:, None].to(tl.float32)
+    if scale_a_ptr is not None:
+        if scale_a_is_tensorwise:
+            scale_a = tl.load(scale_a_ptr).to(tl.float32)
         else:
-            scale_a = tl.load(scale_a_ptr + offs_cm[:, None], mask=offs_cm[:, None] < M, other=0.0).to(tl.float32)
-    accumulator = tl.mul(accumulator, scale_a)
+            if use_tensor_descriptors:
+                scale_a_desc = tl.make_tensor_descriptor(base=scale_a_ptr, shape=(M,), strides=(1,), block_shape=(BLOCK_SIZE_M,))
+                scale_a = scale_a_desc.load([off_m])[:, None].to(tl.float32)
+            else:
+                scale_a = tl.load(scale_a_ptr + offs_cm[:, None], mask=offs_cm[:, None] < M, other=0.0).to(tl.float32)
+        accumulator *= scale_a
 
-    if scale_b_is_tensorwise:
-        scale_b = tl.load(scale_b_ptr).to(tl.float32)
-    else:
-        if use_tensor_descriptors:
-            scale_b_desc = tl.make_tensor_descriptor(base=scale_b_ptr, shape=(N,), strides=(1,), block_shape=(BLOCK_SIZE_N,))
-            scale_b = scale_b_desc.load([off_n])[None, :].to(tl.float32)
+    if scale_b_ptr is not None:
+        if scale_b_is_tensorwise:
+            scale_b = tl.load(scale_b_ptr).to(tl.float32)
         else:
-            scale_b = tl.load(scale_b_ptr + offs_cn[None, :], mask=offs_cn[None, :] < N, other=0.0).to(tl.float32)
+            if use_tensor_descriptors:
+                scale_b_desc = tl.make_tensor_descriptor(base=scale_b_ptr, shape=(N,), strides=(1,), block_shape=(BLOCK_SIZE_N,))
+                scale_b = scale_b_desc.load([off_n])[None, :].to(tl.float32)
+            else:
+                scale_b = tl.load(scale_b_ptr + offs_cn[None, :], mask=offs_cn[None, :] < N, other=0.0).to(tl.float32)
+        accumulator *= scale_b
 
     if bias_ndim == 1:
         if use_tensor_descriptors:
@@ -295,16 +298,14 @@ def sdnq_scaled_mm_kernel(
             bias = bias_desc.load([off_n])[None, :].to(tl.float32)
         else:
             bias = tl.load(bias_ptr + offs_cn[None, :], mask=offs_cn[None, :] < N, other=0.0).to(tl.float32)
-        accumulator = tl.fma(accumulator, scale_b, bias)
+        accumulator += bias
     elif bias_ndim == 2:
         if use_tensor_descriptors:
             bias_desc = tl.make_tensor_descriptor(base=bias_ptr, shape=(M, N), strides=(N, 1), block_shape=(BLOCK_SIZE_M, BLOCK_SIZE_N))
             bias = bias_desc.load([off_m, off_n]).to(tl.float32)
         else:
             bias = tl.load(bias_ptr + (offs_cm[:, None] * N + offs_cn[None, :]), mask=(offs_cm[:, None] < M) & (offs_cn[None, :] < N), other=0.0).to(tl.float32)
-        accumulator = tl.fma(accumulator, scale_b, bias)
-    else:
-        accumulator = tl.mul(accumulator, scale_b)
+        accumulator += bias
 
     accumulator = accumulator.to(c_ptr.type.element_ty)
     if use_tensor_descriptors:
@@ -319,31 +320,43 @@ def sdnq_scaled_mm_kernel(
 def sdnq_scaled_mm(
     a: torch.Tensor,
     b: torch.Tensor,
-    scale_a: torch.Tensor,
-    scale_b: torch.Tensor,
+    scale_a: torch.Tensor | None,
+    scale_b: torch.Tensor | None,
     bias: torch.Tensor | None = None,
     out_dtype: torch.dtype = torch.float32,
 ) -> torch.Tensor:
-    assert a.shape[1] == b.shape[0], "Incompatible dimensions"
-    assert a.is_contiguous(), "Matrix A must be contiguous"
-    assert scale_a.is_contiguous(), "Matrix A scale must be contiguous"
-    assert scale_b.is_contiguous(), "Matrix B scale must be contiguous"
-    if bias is not None:
-        assert bias.is_contiguous(), "Bias must be contiguous"
-        assert bias.ndim in {1, 2}, "Bias must be 1D or 2D"
     M, K = a.shape
     K, N = b.shape
+    assert (
+        a.ndim == 2 and b.ndim == 2 and a.shape[1] == b.shape[0]
+    ), "Matrix A must be a 2D tensor with shape (M, K) and Matrix B must be a 2D tensor with shape (K, N)"
+    assert (
+        scale_a is None or (scale_a.numel() == 1) or (scale_a.ndim == 1 and scale_a.shape[0] == M) or (scale_a.ndim == 2 and scale_a.shape[0] == M and scale_a.shape[1] == 1)
+    ), "scale_a must be either a scalar tensor, a 1D tensor with shape (M,) or a 2D tensor with shape (M, 1)"
+    assert (
+        scale_b is None or (scale_b.numel() == 1) or (scale_b.ndim == 1 and scale_b.shape[0] == N) or (scale_b.ndim == 2 and scale_b.shape[0] == 1 and scale_b.shape[1] == N)
+    ), "scale_b must be either a scalar tensor, a 1D tensor with shape (N,) or a 2D tensor with shape (1, N)"
+    assert (
+        bias is None or (bias.ndim == 1 and bias.shape[0] == N) or (bias.ndim == 2 and bias.shape[0] == M and bias.shape[1] == N)
+    ), "Bias must be either a 1D tensor with shape (N,) or a 2D tensor with shape (M, N)"
+
+    a = a.contiguous()
+    if scale_a is not None:
+        scale_a = scale_a.contiguous()
+    if scale_b is not None:
+        scale_b = scale_b.contiguous()
+    if bias is not None:
+        bias = bias.contiguous()
+
     c = torch.empty((M, N), device=a.device, dtype=out_dtype)
     def grid(META):
         return (triton.cdiv(M, META["BLOCK_SIZE_M"]) * triton.cdiv(N, META["BLOCK_SIZE_N"]), )
     wrap_triton(sdnq_scaled_mm_kernel)[grid](
-        a, b, c, bias,
-        scale_a, scale_b,
-        M, N, K,
+        a, b, c, bias, scale_a, scale_b, M, N, K,
         (0 if bias is None else bias.ndim),
         (1 if b.is_contiguous() else 0),
-        (1 if scale_a.numel() == 1 else 0),
-        (1 if scale_b.numel() == 1 else 0),
+        (-1 if scale_a is None else 1 if scale_a.numel() == 1 else 0),
+        (-1 if scale_b is None else 1 if scale_b.numel() == 1 else 0),
         (1 if USE_FP16_ACCUM else 0),
         (1 if USE_TENSOR_DESCRIPTORS else 0),
         str(a.dtype), str(c.dtype),
