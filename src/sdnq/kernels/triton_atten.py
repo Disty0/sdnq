@@ -442,7 +442,7 @@ def sdnq_attn_kernel(
             fp16_scale_qk = 65536.0 * KHD
             in_scale_qk = 1.0 / (65536.0 * KHD)**0.5
             q = tl.mul(q.to(tl.float32), in_scale_qk).to(tl.float16)
-            q_scale *= fp16_scale_qk
+            q_scale *= fp16_scale_qk # pylint: disable=undefined-variable
         if pv_is_quantized and v_ptr.type.element_ty == tl.float16:
             fp16_scale_pv = 65536.0 * BLOCK_SIZE_N
             in_scale_pv = 1.0 / (65536.0 * BLOCK_SIZE_N)**0.5
