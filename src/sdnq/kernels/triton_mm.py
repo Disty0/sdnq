@@ -1,4 +1,3 @@
-import torch
 from ..common import logger
 from .triton_scaled_mm import sdnq_scaled_mm
 
