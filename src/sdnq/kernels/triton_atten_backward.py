@@ -248,14 +248,14 @@ def sdnq_attn_bwd_dq_kernel(
             fp16_scale_qk = 65536.0 * KHD
             in_scale_qk = 1.0 / (65536.0 * KHD)**0.5
             q = tl.mul(q.to(tl.float32), in_scale_qk).to(tl.float16)
-            q_scale *= fp16_scale_qk
+            q_scale *= fp16_scale_qk # pylint: disable=undefined-variable
             fp16_scale_dq = 65536.0 * BLOCK_SIZE_N
             in_scale_dq = 1.0 / (65536.0 * BLOCK_SIZE_N)**0.5
         if pv_is_quantized and v_ptr.type.element_ty == tl.float16:
             fp16_scale_pv = 65536.0 * VHD
             in_scale_pv = 1.0 / (65536.0 * VHD)**0.5
             do = tl.mul(do.to(tl.float32), in_scale_pv).to(tl.float16)
-            do_scale *= fp16_scale_pv
+            do_scale *= fp16_scale_pv # pylint: disable=undefined-variable
 
     for tile in tl.range(0, num_tiles):
         if do_block_mask:
@@ -569,14 +569,14 @@ def sdnq_attn_bwd_dkv_kernel(
             fp16_scale_qk = 65536.0 * KHD
             in_scale_qk = 1.0 / (65536.0 * KHD)**0.5
             k = tl.mul(k.to(tl.float32), in_scale_qk).to(tl.float16)
-            k_scale *= fp16_scale_qk
+            k_scale *= fp16_scale_qk # pylint: disable=undefined-variable
             fp16_scale_dk = 65536.0 * BLOCK_SIZE_M
             in_scale_dk = 1.0 / (65536.0 * BLOCK_SIZE_M)**0.5
         if pv_is_quantized and v_ptr.type.element_ty == tl.float16:
             fp16_scale_pv = 65536.0 * VHD
             in_scale_pv = 1.0 / (65536.0 * VHD)**0.5
             v = tl.mul(v.to(tl.float32), in_scale_pv).to(tl.float16)
-            v_scale *= fp16_scale_pv
+            v_scale *= fp16_scale_pv # pylint: disable=undefined-variable
             fp16_scale_dv = 65536.0 * BLOCK_SIZE_M
             in_scale_dv = 1.0 / (65536.0 * BLOCK_SIZE_M)**0.5
 

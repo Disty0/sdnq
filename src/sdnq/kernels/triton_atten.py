@@ -391,7 +391,7 @@ def sdnq_attn_kernel(
             q_scale = tl.load(q_scale_ptr + offset_q + offs_m[:, None], mask=offs_m[:, None] < QN, other=0.0).to(tl.float32)
 
     if qk_is_quantized:
-        q_scale *= log2_sm_scale
+        q_scale *= log2_sm_scale # pylint: disable=undefined-variable
 
     if do_mask:
         if use_tensor_descriptors_for_masks:
