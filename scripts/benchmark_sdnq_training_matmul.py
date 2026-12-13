@@ -200,6 +200,7 @@ if __name__ == "__main__":
     import argparse
     import logging
 
+    os.environ.setdefault("TRITON_PRINT_AUTOTUNING", "1")
     os.environ.setdefault("SDNQ_DEBUG_TRITON_AUTOTUNE", "1")
     logging.basicConfig(level=logging.INFO, format="%(name)s | %(levelname)s | %(message)s")
     logging.getLogger("sdnq").setLevel(logging.DEBUG)
