@@ -27,12 +27,13 @@ autotune_configs = [
     for s in [int(s) for s in os.environ.get("SDNQ_TRITON_MM_NUM_STAGES_LIST", "4" if torch_backend == "cuda" else "2").replace(" ","").split(",")]
 ]
 
-is_single_config = False
 if len(autotune_configs) == 1:
     # num_warps calculations are in the benchmark pruning
     # we need at least 2 configs for it to trigger
     is_single_config = True
     autotune_configs.append(autotune_configs[0])
+else:
+    is_single_config = False
 
 small_autotune_configs = [
     triton.Config({"BLOCK_SIZE_M": BM, "BLOCK_SIZE_N": BN, "BLOCK_SIZE_K": BK, "GROUP_SIZE_M": GM}, num_warps=get_num_warps(max(BM, BN, BK)), num_stages=s)
