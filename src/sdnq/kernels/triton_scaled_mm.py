@@ -27,6 +27,13 @@ autotune_configs = [
     for s in [int(s) for s in os.environ.get("SDNQ_TRITON_MM_NUM_STAGES_LIST", "4" if torch_backend == "cuda" else "2").replace(" ","").split(",")]
 ]
 
+is_single_config = False
+if len(autotune_configs) == 1:
+    # num_warps calculations are in the benchmark pruning
+    # we need at least 2 configs for it to trigger
+    is_single_config = True
+    autotune_configs.append(autotune_configs[0])
+
 small_autotune_configs = [
     triton.Config({"BLOCK_SIZE_M": BM, "BLOCK_SIZE_N": BN, "BLOCK_SIZE_K": BK, "GROUP_SIZE_M": GM}, num_warps=get_num_warps(max(BM, BN, BK)), num_stages=s)
     for BM in [32,64,128] for BN in [32,64,128] for BK in [16,32,64] for GM in [4,] for s in ([4,] if torch_backend == "cuda" else [2,])
@@ -143,6 +150,9 @@ def prune_configs(configs: list[triton.Config], named_args: dict, from_small: bo
         if SDNQ_DEBUG_TRITON_AUTOTUNE:
             logger.debug("SDNQ Triton MM: No configs fit in cache/smem, trying small configs.")
         return prune_configs(small_autotune_configs, named_args, from_small=True, **kwargs)
+
+    if not from_small and is_single_config and len(configs) > 1:
+        configs = [configs[0]]
     return configs
 
 
