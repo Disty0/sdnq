@@ -46,7 +46,13 @@ def prune_configs(configs: list[triton.Config], named_args: dict, from_small: bo
     is_dq_backward = bool(named_args.get("dq_ptr") is not None)
     is_dkv_backward = bool(named_args.get("dk_ptr") is not None or named_args.get("dv_ptr") is not None)
     is_dkv_backward_without_dk = bool(is_dkv_backward and named_args.get("dk_ptr") is None)
-    if not is_rdna3_and_older and device.type in {"xpu", "cuda"} and torch.int8 in {named_args["q_ptr"].dtype, named_args["v_ptr"].dtype}:
+    if (
+        not is_rdna3_and_older and device.type in {"xpu", "cuda"}
+        and (
+            named_args["q_ptr"].dtype in {torch.int8, torch.float8_e4m3fn, torch.float8_e5m2}
+            or named_args["v_ptr"].dtype in {torch.int8, torch.float8_e4m3fn, torch.float8_e5m2}
+        )
+    ):
         min_32_block = True
         pruned_configs = [conf for conf in configs if (conf.kwargs["BLOCK_SIZE_M"] >= 32 and conf.kwargs["BLOCK_SIZE_N"] >= 32)]
         if pruned_configs:

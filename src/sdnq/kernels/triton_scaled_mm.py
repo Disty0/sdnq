@@ -43,7 +43,10 @@ small_autotune_configs = [
 
 def prune_configs(configs: list[triton.Config], named_args: dict, from_small: bool = False, **kwargs): # pylint: disable=unused-argument
     device = named_args["a_ptr"].device
-    if not is_rdna3_and_older and device.type in {"xpu", "cuda"} and named_args["a_ptr"].dtype == torch.int8:
+    if (
+        not is_rdna3_and_older and device.type in {"xpu", "cuda"}
+        and named_args["a_ptr"].dtype in {torch.int8, torch.float8_e4m3fn, torch.float8_e5m2}
+    ):
         min_32_block = True
         pruned_configs = [conf for conf in configs if (conf.kwargs["BLOCK_SIZE_M"] >= 32 and conf.kwargs["BLOCK_SIZE_N"] >= 32 and conf.kwargs["BLOCK_SIZE_K"] >= 32)]
         if pruned_configs:
