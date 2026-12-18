@@ -7,7 +7,7 @@ from torch.library import triton_op, wrap_triton
 import triton
 import triton.language as tl
 
-from ..common import logger, torch_backend, inference_context
+from ..common import logger, torch_backend, inference_context, is_rdna3_and_older
 from ..utils import get_cache_sizes, get_warp_props, get_num_warps
 
 
@@ -43,19 +43,19 @@ small_autotune_configs = [
 
 def prune_configs(configs: list[triton.Config], named_args: dict, from_small: bool = False, **kwargs): # pylint: disable=unused-argument
     device = named_args["a_ptr"].device
-    if (device.type == "xpu" or (device.type == "cuda" and torch.version.cuda)) and named_args["a_ptr"].dtype == torch.int8:
-        is_int8 = True
+    if not is_rdna3_and_older and device.type in {"xpu", "cuda"} and named_args["a_ptr"].dtype == torch.int8:
+        min_32_block = True
         pruned_configs = [conf for conf in configs if (conf.kwargs["BLOCK_SIZE_M"] >= 32 and conf.kwargs["BLOCK_SIZE_N"] >= 32 and conf.kwargs["BLOCK_SIZE_K"] >= 32)]
         if pruned_configs:
             configs = pruned_configs
     else:
-        is_int8 = False
+        min_32_block = False
 
     pruned_configs = [
         conf for conf in configs if (
             conf.kwargs["BLOCK_SIZE_M"] <= max(named_args["M"], 32 if from_small else 64)
             and conf.kwargs["BLOCK_SIZE_N"] <= max(named_args["N"], 32 if from_small else 64)
-            and conf.kwargs["BLOCK_SIZE_K"] <= max(named_args["K"], 16 if (from_small and not is_int8) else 32)
+            and conf.kwargs["BLOCK_SIZE_K"] <= max(named_args["K"], 16 if (from_small and not min_32_block) else 32)
         )
     ]
     if pruned_configs:

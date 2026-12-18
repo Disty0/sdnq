@@ -382,8 +382,17 @@ if torch_backend == "rocm":
         gfx_version = int("0x" + (getattr(torch.cuda.get_device_properties(torch_device), "gcnArchName", "gfx0000")[3:].split(":", maxsplit=1)[0] or "0000"), 16)
     except Exception:
         gfx_version = 0x0000
+    is_rdna2_and_older = bool(gfx_version < 0x908 or (gfx_version < 0x1100 and gfx_version >= 0x1000))
+    is_rdna3_and_older = is_rdna2_and_older or bool(0x1100 <= gfx_version < 0x1200 or gfx_version < 0x940)
 else:
     gfx_version = 0x0000
+    is_rdna2_and_older = False
+    is_rdna3_and_older = False
+
+if torch_backend in {"ipex", "xpu"}:
+    is_alchemist_or_igpu = bool(not torch.xpu.get_device_capability(torch_device).get("has_subgroup_2d_block_io", False))
+else:
+    is_alchemist_or_igpu = False
 
 if os.environ.get("SDNQ_DTYPE", None) is not None:
     torch_device_dtype = getattr(torch, os.environ.get("SDNQ_DTYPE"))

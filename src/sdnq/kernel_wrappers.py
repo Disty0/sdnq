@@ -3,7 +3,16 @@ import sys
 import torch
 
 
-from .common import torch_device, torch_backend, gfx_version, logger, compile_func, torch_version
+from .common import (
+    logger,
+    compile_func,
+    torch_device,
+    torch_backend,
+    torch_version,
+    is_rdna2_and_older,
+    is_alchemist_or_igpu,
+    gfx_version,
+)
 
 
 if os.environ.get("SDNQ_ALLOW_FP8_MM", None) is None:
@@ -23,16 +32,6 @@ if os.environ.get("SDNQ_ALLOW_FP8_COMPILE", None) is None:
         is_fp8_compile_supported = True
 else:
     is_fp8_compile_supported = bool(os.environ.get("SDNQ_ALLOW_FP8_COMPILE", "0").lower() not in {"0", "false", "no"})
-
-if torch_backend == "rocm":
-    is_rdna2_and_older = bool(gfx_version < 0x908 or (gfx_version < 0x1100 and gfx_version >= 0x1000))
-else:
-    is_rdna2_and_older = False
-
-if torch_backend in {"ipex", "xpu"}:
-    is_alchemist_or_igpu = bool(not torch.xpu.get_device_capability(torch_device).get("has_subgroup_2d_block_io", False))
-else:
-    is_alchemist_or_igpu = False
 
 if os.environ.get("SDNQ_USE_TRITON_MM", None) is None:
     use_triton_mm = bool(not is_alchemist_or_igpu and (torch_backend in {"cuda", "rocm", "ipex", "xpu", "zluda"}))

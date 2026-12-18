@@ -7,7 +7,7 @@ from torch.library import triton_op, wrap_triton
 import triton
 import triton.language as tl
 
-from ..common import logger, torch_backend, compile_func, inference_context
+from ..common import logger, torch_backend, compile_func, inference_context, is_rdna3_and_older
 from ..quant_utils import quantize_int_mm, quantize_fp_mm, get_hadamard, get_hadamard_group_size, rotate_hadamard, rotate_hadamard_compiled
 from ..utils import check_tma_alignment, get_warp_props, get_num_warps, get_cache_sizes, next_power_of_2
 
@@ -46,18 +46,18 @@ def prune_configs(configs: list[triton.Config], named_args: dict, from_small: bo
     is_dq_backward = bool(named_args.get("dq_ptr") is not None)
     is_dkv_backward = bool(named_args.get("dk_ptr") is not None or named_args.get("dv_ptr") is not None)
     is_dkv_backward_without_dk = bool(is_dkv_backward and named_args.get("dk_ptr") is None)
-    if (device.type == "xpu" or (device.type == "cuda" and torch_backend == "cuda")) and torch.int8 in {named_args["q_ptr"].dtype, named_args["v_ptr"].dtype}:
-        is_int8 = True
+    if not is_rdna3_and_older and device.type in {"xpu", "cuda"} and torch.int8 in {named_args["q_ptr"].dtype, named_args["v_ptr"].dtype}:
+        min_32_block = True
         pruned_configs = [conf for conf in configs if (conf.kwargs["BLOCK_SIZE_M"] >= 32 and conf.kwargs["BLOCK_SIZE_N"] >= 32)]
         if pruned_configs:
             configs = pruned_configs
     else:
-        is_int8 = False
+        min_32_block = False
 
     pruned_configs = [
         conf for conf in configs if (
-            conf.kwargs["BLOCK_SIZE_M"] <= max(named_args["QN"], 16 if (from_small and not is_int8) else 32)
-            and conf.kwargs["BLOCK_SIZE_N"] <= max(named_args["KN"], 32 if is_int8 else 16)
+            conf.kwargs["BLOCK_SIZE_M"] <= max(named_args["QN"], 16 if (from_small and not min_32_block) else 32)
+            and conf.kwargs["BLOCK_SIZE_N"] <= max(named_args["KN"], 32 if min_32_block else 16)
             and (is_dkv_backward or (named_args["is_causal"] == 0 and named_args.get("mask_ptr") is None) or conf.kwargs["BLOCK_SIZE_M"] >= conf.kwargs["BLOCK_SIZE_N"])
         )
     ]
