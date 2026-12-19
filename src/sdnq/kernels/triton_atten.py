@@ -219,6 +219,8 @@ def prune_configs(configs: list[triton.Config], named_args: dict, from_small: bo
         else:
             if from_small:
                 updated_configs.append(new_config)
+            elif is_single_config:
+                pruned_configs.append(new_config)
             if SDNQ_DEBUG_TRITON_AUTOTUNE:
                 logger.debug(f"SDNQ Triton Atten: Pruned config cache_req={cache_req} smem_req={smem_req} register_req={register_req} config=({new_config.kwargs} num_warps={new_config.num_warps} num_stages={new_config.num_stages})")
 

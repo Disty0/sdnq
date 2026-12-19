@@ -83,7 +83,7 @@ def prune_configs(configs: list[triton.Config], named_args: dict, from_small: bo
         c_ptr_size = block_size_m * block_size_n * named_args["c_ptr"].element_size()
         accumulator_size = block_size_m * block_size_n * 4
 
-        smem_req = (a_ptr_size + b_ptr_size + 16) * config.num_stages
+        smem_req = (a_ptr_size + b_ptr_size) * config.num_stages
 
         cache_req = group_size_m * block_size_m * block_size_k * named_args["a_ptr"].element_size()
         cache_req = ((cache_req + b_ptr_size) * config.num_stages) + (c_ptr_size * group_size_m)
@@ -143,6 +143,8 @@ def prune_configs(configs: list[triton.Config], named_args: dict, from_small: bo
         else:
             if from_small:
                 updated_configs.append(new_config)
+            elif is_single_config:
+                pruned_configs.append(new_config)
             if SDNQ_DEBUG_TRITON_AUTOTUNE:
                 logger.debug(f"SDNQ Triton MM: Pruned config cache_req={cache_req} smem_req={smem_req} register_req={register_req} config=({new_config.kwargs} num_warps={new_config.num_warps} num_stages={new_config.num_stages})")
 
