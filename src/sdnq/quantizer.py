@@ -72,8 +72,20 @@ except Exception as e:
         def __init__(self, *args, **kwargs):
             raise ImportError("Diffusers is not available. Install diffusers to use SDNQQuantizer with Diffusers.")
     class QuantizationConfigMixin:
-        def __init__(self, *args, **kwargs):
-            pass
+        @classmethod
+        def from_dict(cls, config_dict, return_unused_kwargs=False, **kwargs):
+            config = cls(**config_dict)
+            to_remove = []
+            for key, value in kwargs.items():
+                if hasattr(config, key):
+                    setattr(config, key, value)
+                    to_remove.append(key)
+            for key in to_remove:
+                kwargs.pop(key, None)
+            if return_unused_kwargs:
+                return config, kwargs
+            else:
+                return config
     logger.warning(f"SDNQ: Diffusers is not available. Error message: {e}")
 
 if diffusers_available:
@@ -823,7 +835,10 @@ class SDNQQuantizer(DiffusersQuantizer, HfQuantizer):
         **kwargs,
     ) -> None:
         if self.pre_quantized:
-            from accelerate import init_empty_weights
+            try:
+                from accelerate import init_empty_weights
+            except Exception:
+                from contextlib import nullcontext as init_empty_weights
             self.quantization_config.quantization_device = None
             self.quantization_config.return_device = None
             self.quantization_config.non_blocking = False
@@ -1105,7 +1120,6 @@ class SDNQConfig(QuantizationConfigMixin):
         self.scale_dtype = scale_dtype
         self.zero_point_dtype = zero_point_dtype
         self.quantized_matmul_dtype = quantized_matmul_dtype
-        self.is_training = is_training
         self.hadamard_group_size = hadamard_group_size
         self.group_size = group_size
         self.svd_rank = svd_rank
@@ -1142,6 +1156,7 @@ class SDNQConfig(QuantizationConfigMixin):
         self.sdnq_version = current_sdnq_version if sdnq_version is None else sdnq_version
         self.is_integer = dtype_dict[self.weights_dtype]["is_integer"]
         self.is_unsigned = dtype_dict[self.weights_dtype]["is_unsigned"]
+        self.is_training = is_training
         if self.is_training:
             self.quant_method = QuantizationMethod.SDNQ_TRAINING
         else:

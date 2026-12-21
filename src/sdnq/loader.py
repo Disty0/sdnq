@@ -2,7 +2,7 @@ import os
 import json
 import torch
 
-from .common import logger, dtype_dict, check_torch_compile, linear_types
+from .common import logger, sdnq_keys, check_torch_compile, linear_types
 from .kernel_wrappers import is_fp8_mm_supported, use_tensorwise_fp8_matmul
 from .quantizer import QuantizationMethod, SDNQConfig, SDNQQuantizer, sdnq_post_load_quant
 from .quant_utils import prepare_weight_for_matmul, prepare_svd_for_matmul
@@ -90,7 +90,18 @@ def load_sdnq_model(
     quantization_config: dict | None = None,
     load_method: str = "safetensors",
 ) -> torch.nn.Module:
-    from accelerate import init_empty_weights
+    try:
+        import diffusers
+    except Exception:
+        diffusers = None
+    try:
+        import transformers
+    except Exception:
+        transformers = None
+    try:
+        from accelerate import init_empty_weights
+    except Exception:
+        from contextlib import nullcontext as init_empty_weights
 
     with init_empty_weights():
         model_config_path = os.path.join(model_path, "config.json")
@@ -115,8 +126,6 @@ def load_sdnq_model(
             quantization_config = SDNQConfig.from_dict(quantization_config)
 
         if model_cls is None:
-            import transformers
-            import diffusers
             class_name = model_config.get("_class_name", None) or model_config.get("architectures", None)
             if isinstance(class_name, list):
                 class_name = class_name[0]
@@ -132,7 +141,7 @@ def load_sdnq_model(
             if hasattr(config, "pop"):
                 config.pop("quantization_config", None)
             model = model_cls.from_config(config)
-        elif hasattr(model_cls, "_from_config"):
+        elif hasattr(model_cls, "_from_config") and transformers is not None:
             from transformers import AutoConfig
             config = AutoConfig.from_pretrained(model_path)
             if hasattr(config, "quantization_config"):
@@ -202,15 +211,16 @@ def post_process_model(model: torch.nn.Module) -> torch.nn.Module:
         return model
     for module_name, module in model.named_children():
         if hasattr(module, "sdnq_dequantizer"):
-            module.weight.requires_grad_(False)
-            module.scale.requires_grad_(False)
-            if module.zero_point is not None:
-                module.zero_point.requires_grad_(False)
-            if module.sdnq_dequantizer.use_quantized_matmul and not module.sdnq_dequantizer.re_quantize_for_matmul:
+            for key in sdnq_keys:
+                if isinstance(getattr(module, key, None), torch.Tensor):
+                    getattr(module, key).requires_grad_(False)
+            if (
+                module.sdnq_dequantizer.use_quantized_matmul
+                and not module.sdnq_dequantizer.re_quantize_for_matmul
+                and not module.sdnq_dequantizer.is_packed
+            ):
                 module.weight.data = prepare_weight_for_matmul(module.weight, matmul_dtype=module.sdnq_dequantizer.quantized_matmul_dtype)
             if module.svd_up is not None:
-                module.svd_up.requires_grad_(False)
-                module.svd_down.requires_grad_(False)
                 module.svd_up.data, module.svd_down.data = prepare_svd_for_matmul(module.svd_up, module.svd_down, module.sdnq_dequantizer.use_quantized_matmul)
             setattr(model, module_name, module)
         else:
@@ -261,11 +271,11 @@ def apply_sdnq_options_to_module(
 
             upcast_scale = bool(
                 dequantize_fp32
-                or dtype_dict[module.sdnq_dequantizer.weights_dtype]["num_bits"] > 8
+                or module.sdnq_dequantizer.num_bits > 8
                 or (
                     (current_use_quantized_matmul or (current_use_quantized_matmul is None and module.sdnq_dequantizer.use_quantized_matmul))
-                    and not dtype_dict[module.sdnq_dequantizer.quantized_matmul_dtype]["is_integer"]
-                    and (not use_tensorwise_fp8_matmul or dtype_dict[module.sdnq_dequantizer.quantized_matmul_dtype]["num_bits"] == 16)
+                    and not module.sdnq_dequantizer.is_integer_matmul
+                    and (not use_tensorwise_fp8_matmul or module.sdnq_dequantizer.num_bits_matmul == 16)
                 )
             )
 
@@ -286,7 +296,7 @@ def apply_sdnq_options_to_module(
 
             if current_use_quantized_matmul is not None:
                 if current_use_quantized_matmul != module.sdnq_dequantizer.use_quantized_matmul:
-                    if not module.sdnq_dequantizer.re_quantize_for_matmul and not dtype_dict[module.sdnq_dequantizer.weights_dtype]["is_packed"]:
+                    if not module.sdnq_dequantizer.re_quantize_for_matmul and not module.sdnq_dequantizer.is_packed:
                         module.scale.data = module.scale.t_().contiguous()
                         module.weight.data = module.weight.t_()
                         if module.zero_point is not None:

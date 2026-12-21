@@ -15,8 +15,21 @@ classifiers = [
 ]
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
+dependencies = ["torch"]
+keywords = ["torch", "quantization"]
 
-dependencies = ["torch", "diffusers", "transformers", "accelerate"]
+
+[project.optional-dependencies]
+diffusers = ["diffusers", "accelerate"]
+transformers = ["transformers", "accelerate"]
+safetensors = ["safetensors", "accelerate"]
+
+openvino = ["openvino"]
+cpu = ["sdnq[openvino]"]
+npu = ["sdnq[openvino]"]
+
+all = ["sdnq[diffusers,transformers,safetensors,openvino]"]
+
 
 [project.urls]
 Homepage = "https://github.com/Disty0/sdnq"
