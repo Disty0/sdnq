@@ -136,7 +136,7 @@ def get_warp_props(device: torch.device, occupancy_factor: int = 4) -> dict[str,
         max_warps = min(max_warps, max_threads_per_sm // warp_size)
 
     max_warps = prev_power_of_2(max(1, max_warps))
-    min_warps = min(2, max_warps)
+    min_warps = min(4, max_warps)
     target_max_warps = min(max_warps, max(4, prev_power_of_2(max(1, max_threads_per_sm // warp_size // occupancy_factor))))
     register_threshold = 256 * warp_size
 
