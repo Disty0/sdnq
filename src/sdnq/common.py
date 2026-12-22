@@ -409,6 +409,20 @@ else:
     torch_compile_backend = "aot_eager" if torch_backend == "vulkan" else None
 
 
+def test_torch_compile() -> bool:
+    try:
+        def test_triton_func(a,b,c):
+            return a * b + c
+        compile_test_kwargs = {"fullgraph": True}
+        if torch_compile_backend is not None:
+            compile_test_kwargs["backend"] = torch_compile_backend
+        test_triton_func = torch.compile(test_triton_func, **compile_test_kwargs)
+        test_triton_func(torch.randn(32, device=torch_device), torch.randn(32, device=torch_device), torch.randn(32, device=torch_device))
+        return True, None
+    except Exception as e:
+        return False, e
+
+
 if os.environ.get("SDNQ_USE_TORCH_COMPILE", None) is None:
     try:
         if torch._dynamo.config.disable:
@@ -423,18 +437,21 @@ if os.environ.get("SDNQ_USE_TORCH_COMPILE", None) is None:
     if use_torch_compile:
         backup_suppress_errors = torch._dynamo.config.suppress_errors
         torch._dynamo.config.suppress_errors = False
-        try:
-            def test_triton_func(a,b,c):
-                return a * b + c
-            compile_test_kwargs = {"fullgraph": True}
-            if torch_compile_backend is not None:
-                compile_test_kwargs["backend"] = torch_compile_backend
-            test_triton_func = torch.compile(test_triton_func, **compile_test_kwargs)
-            test_triton_func(torch.randn(32, device=torch_device), torch.randn(32, device=torch_device), torch.randn(32, device=torch_device))
-            use_torch_compile = True
-        except Exception as e:
-            use_torch_compile = False
-            logger.warning(f"SDNQ: Torch Compile test failed! Falling back to PyTorch Eager mode. Error message: {e}")
+        use_torch_compile, torch_compile_error = test_torch_compile()
+        if not use_torch_compile and torch_backend in {"ipex", "xpu"}:
+            try:
+                # torch 2.15+ registers Intel and AMD drivers by default and crashes because there is 2 drivers
+                def return_false(*args, **kwargs) -> bool: # pylint: disable=unused-argument
+                    return False
+                from triton import backends as triton_backends
+                for triton_backend, triton_backend_module in triton_backends.backends.items():
+                    if triton_backend not in {"xpu", "intel"} and hasattr(triton_backend_module, "driver") and hasattr(triton_backend_module.driver, "is_active"):
+                        triton_backend_module.driver.is_active = return_false
+                use_torch_compile, torch_compile_error = test_torch_compile()
+            except Exception:
+                pass
+        if not use_torch_compile:
+            logger.warning(f"SDNQ: Torch Compile test failed! Falling back to PyTorch Eager mode. Error message: {torch_compile_error}")
         torch._dynamo.config.suppress_errors = backup_suppress_errors
     else:
         logger.warning("SDNQ: Torch Compile is not available. Falling back to PyTorch Eager mode.")
