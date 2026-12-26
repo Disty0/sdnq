@@ -396,7 +396,7 @@ else:
 
 if os.environ.get("SDNQ_DTYPE", None) is not None:
     torch_device_dtype = getattr(torch, os.environ.get("SDNQ_DTYPE"))
-elif torch_backend == "vulkan" or (torch_backend == "rocm" and gfx_version < 0x1100): # rdna2
+elif torch_backend in {"mps", "vulkan", "zluda"} or (torch_backend == "rocm" and is_rdna2_and_older):
     torch_device_dtype = torch.float16
 elif torch_backend == "cpu":
     torch_device_dtype = torch.float32
