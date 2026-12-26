@@ -358,15 +358,15 @@ weights_dtype_order_full = [
 
 
 inference_context = getattr(torch, os.environ.get("SDNQ_INFERENCE_CONTEXT", "no_grad"))
-torch_device = torch.device(
-    os.environ.get("SDNQ_DEVICE",
-        "xpu" if (hasattr(torch,"xpu") and torch.xpu.is_available())
+if os.environ.get("SDNQ_DEVICE", None) is not None:
+    torch_device = torch.device(os.environ.get("SDNQ_DEVICE"))
+else:
+    torch_device = torch.device(
+        "xpu" if (hasattr(torch,"xpu") and torch.xpu.is_available()) else "cuda" if torch.cuda.is_available()
         else "mps" if (hasattr(torch,"mps") and hasattr(torch.mps, "is_available") and torch.mps.is_available())
         else "vulkan" if (hasattr(torch,"vulkan") and hasattr(torch.vulkan, "is_available") and torch.vulkan.is_available())
-        else "cuda" if torch.cuda.is_available()
         else "cpu"
-    ).lower()
-)
+    )
 
 torch_backend = torch_device.type
 if torch_backend == "xpu":
