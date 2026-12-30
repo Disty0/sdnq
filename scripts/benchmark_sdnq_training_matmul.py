@@ -73,6 +73,7 @@ def main(
     dtype: torch.dtype | str = None,
     device: str | None = None,
     use_tensorwise: bool = False,
+    dequantize_fp32: bool = True,
     weight_grad: bool = True,
     input_grad: bool = True,
     bias_grad: bool = True,
@@ -129,20 +130,20 @@ def main(
     pytorch_float_tflops = benchmark_linear("PyTorch Float", torch.nn.functional.linear, x, y, b, steps, weight_grad, input_grad, bias_grad, bias)
     sdnq_float_tflops = benchmark_linear("SDNQ Float", quantized_linear_with_backward, x, y, b, steps, weight_grad, input_grad, bias_grad, bias)
 
-    sdnq_int8_tflops = benchmark_linear("SDNQ INT8", int8_matmul_with_backward, x, SDNQTensor.from_float(y, weights_dtype="int8", group_size=group_size).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
-    sdnq_uint8_tflops = benchmark_linear("SDNQ UINT8", uint8_matmul_with_backward, x, SDNQTensor.from_float(y, weights_dtype="uint8", group_size=group_size).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
-    sdnq_fp8_tflops = benchmark_linear("SDNQ FP8", fp8_matmul_with_backward, x, SDNQTensor.from_float(y, weights_dtype="fp8", group_size=group_size).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
-    sdnq_fp16_tflops = benchmark_linear("SDNQ FP16", fp16_matmul_with_backward, x, SDNQTensor.from_float(y, weights_dtype="float16", group_size=group_size).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
+    sdnq_int8_tflops = benchmark_linear("SDNQ INT8", int8_matmul_with_backward, x, SDNQTensor.from_float(y, weights_dtype="int8", group_size=group_size, dequantize_fp32=dequantize_fp32).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
+    sdnq_uint8_tflops = benchmark_linear("SDNQ UINT8", uint8_matmul_with_backward, x, SDNQTensor.from_float(y, weights_dtype="uint8", group_size=group_size, dequantize_fp32=dequantize_fp32).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
+    sdnq_fp8_tflops = benchmark_linear("SDNQ FP8", fp8_matmul_with_backward, x, SDNQTensor.from_float(y, weights_dtype="fp8", group_size=group_size, dequantize_fp32=dequantize_fp32).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
+    sdnq_fp16_tflops = benchmark_linear("SDNQ FP16", fp16_matmul_with_backward, x, SDNQTensor.from_float(y, weights_dtype="float16", group_size=group_size, dequantize_fp32=dequantize_fp32).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
 
     sdnq_int8_dyn_float_tflops = benchmark_linear("SDNQ INT8 Dynamic Float", int8_matmul_dynamic_with_backward, x, y, b, steps, weight_grad, input_grad, bias_grad, bias)
     sdnq_uint8_dyn_float_tflops = benchmark_linear("SDNQ UINT8 Dynamic Float", uint8_matmul_dynamic_with_backward, x, y, b, steps, weight_grad, input_grad, bias_grad, bias)
     sdnq_fp8_dyn_float_tflops = benchmark_linear("SDNQ FP8 Dynamic Float", fp8_matmul_dynamic_with_backward, x, y, b, steps, weight_grad, input_grad, bias_grad, bias)
     sdnq_fp16_dyn_float_tflops = benchmark_linear("SDNQ FP16 Dynamic Float", fp16_matmul_dynamic_with_backward, x, y, b, steps, weight_grad, input_grad, bias_grad, bias)
 
-    sdnq_int8_ckpt_tflops = benchmark_linear("SDNQ INT8 CKPT", int8_matmul_with_backward_ckpt, x, SDNQTensor.from_float(y, weights_dtype="int8", group_size=group_size).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
-    sdnq_uint8_ckpt_tflops = benchmark_linear("SDNQ UINT8 CKPT", uint8_matmul_with_backward_ckpt, x, SDNQTensor.from_float(y, weights_dtype="uint8", group_size=group_size).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
-    sdnq_fp8_ckpt_tflops = benchmark_linear("SDNQ FP8 CKPT", fp8_matmul_with_backward_ckpt, x, SDNQTensor.from_float(y, weights_dtype="fp8", group_size=group_size).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
-    sdnq_fp16_ckpt_tflops = benchmark_linear("SDNQ FP16 CKPT", fp16_matmul_with_backward_ckpt, x, SDNQTensor.from_float(y, weights_dtype="float16", group_size=group_size).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
+    sdnq_int8_ckpt_tflops = benchmark_linear("SDNQ INT8 CKPT", int8_matmul_with_backward_ckpt, x, SDNQTensor.from_float(y, weights_dtype="int8", group_size=group_size, dequantize_fp32=dequantize_fp32).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
+    sdnq_uint8_ckpt_tflops = benchmark_linear("SDNQ UINT8 CKPT", uint8_matmul_with_backward_ckpt, x, SDNQTensor.from_float(y, weights_dtype="uint8", group_size=group_size, dequantize_fp32=dequantize_fp32).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
+    sdnq_fp8_ckpt_tflops = benchmark_linear("SDNQ FP8 CKPT", fp8_matmul_with_backward_ckpt, x, SDNQTensor.from_float(y, weights_dtype="fp8", group_size=group_size, dequantize_fp32=dequantize_fp32).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
+    sdnq_fp16_ckpt_tflops = benchmark_linear("SDNQ FP16 CKPT", fp16_matmul_with_backward_ckpt, x, SDNQTensor.from_float(y, weights_dtype="float16", group_size=group_size, dequantize_fp32=dequantize_fp32).requires_grad_(weight_grad), b, steps, weight_grad, input_grad, bias_grad, bias)
 
     sdnq_int8_dyn_ckpt_float_tflops = benchmark_linear("SDNQ INT8 Dynamic CKPT Float", int8_matmul_dynamic_with_backward_ckpt, x, y, b, steps, weight_grad, input_grad, bias_grad, bias)
     sdnq_uint8_dyn_ckpt_float_tflops = benchmark_linear("SDNQ UINT8 Dynamic CKPT Float", uint8_matmul_dynamic_with_backward_ckpt, x, y, b, steps, weight_grad, input_grad, bias_grad, bias)
@@ -211,6 +212,7 @@ if __name__ == "__main__":
     parser.add_argument("--dtype", default=None, type=str)
     parser.add_argument("--device", default=None, type=str)
     parser.add_argument("--use_tensorwise", action=argparse.BooleanOptionalAction)
+    parser.add_argument("--no_dequantize_fp32", action=argparse.BooleanOptionalAction)
     parser.add_argument('--no_weight_grad', action=argparse.BooleanOptionalAction)
     parser.add_argument('--no_input_grad', action=argparse.BooleanOptionalAction)
     parser.add_argument('--no_bias_grad', action=argparse.BooleanOptionalAction)
@@ -226,6 +228,7 @@ if __name__ == "__main__":
         dtype=parser_args.dtype,
         device=parser_args.device,
         use_tensorwise=parser_args.use_tensorwise,
+        dequantize_fp32=(not parser_args.no_dequantize_fp32),
         weight_grad=(not parser_args.no_weight_grad),
         input_grad=(not parser_args.no_input_grad),
         bias_grad=(not parser_args.no_bias_grad),
