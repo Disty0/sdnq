@@ -15,7 +15,8 @@ USE_FP16_ACCUM = bool(os.environ.get("SDNQ_TRITON_MM_USE_FP16_ACCUM", "0").lower
 USE_TENSOR_DESCRIPTORS = bool(os.environ.get("SDNQ_TRITON_MM_USE_TENSOR_DESCRIPTORS", "1").lower() not in {"0", "false", "no"})
 SDNQ_DEBUG_TRITON_AUTOTUNE = bool(os.environ.get("SDNQ_DEBUG_TRITON_AUTOTUNE", "0").lower() not in {"0", "false", "no"})
 
-block_size_divisor = int(os.environ.get("SDNQ_TRITON_MM_BLOCK_SIZE_DIVISOR", "256"))
+block_size_divisor = int(os.environ.get("SDNQ_TRITON_MM_BLOCK_SIZE_DIVISOR", "1024"))
+block_size_threshold = int(os.environ.get("SDNQ_TRITON_MM_BLOCK_SIZE_THRESHOLD", "4096"))
 
 
 autotune_configs = [
@@ -174,6 +175,7 @@ def prune_configs(configs: list[triton.Config], named_args: dict, from_small: bo
         "M_AT", "N_AT", "K_AT",
         "a_dtype", "out_dtype",
         "block_size_divisor_at",
+        "block_size_threshold_at",
     ],
     prune_configs_by={"early_config_prune": prune_configs},
     cache_results=True,
@@ -197,6 +199,7 @@ def sdnq_scaled_mm_kernel(
     N_AT: tl.constexpr, # pylint: disable=unused-argument
     K_AT: tl.constexpr, # pylint: disable=unused-argument
     block_size_divisor_at: tl.constexpr, # pylint: disable=unused-argument
+    block_size_threshold_at: tl.constexpr, # pylint: disable=unused-argument
     BLOCK_SIZE_M: tl.constexpr,
     BLOCK_SIZE_N: tl.constexpr,
     BLOCK_SIZE_K: tl.constexpr,
@@ -383,9 +386,9 @@ def sdnq_scaled_mm(
         (1 if USE_FP16_ACCUM else 0),
         (1 if USE_TENSOR_DESCRIPTORS else 0),
         str(a.dtype), str(c.dtype),
-        math.ceil(M / block_size_divisor),
-        math.ceil(N / block_size_divisor),
-        math.ceil(K / block_size_divisor),
-        block_size_divisor,
+        (math.ceil(M / block_size_divisor) if M <= block_size_threshold else -1),
+        (math.ceil(N / block_size_divisor) if N <= block_size_threshold else -1),
+        (math.ceil(K / block_size_divisor) if K <= block_size_threshold else -1),
+        block_size_divisor, block_size_threshold,
     )
     return c
