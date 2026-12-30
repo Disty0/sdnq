@@ -56,8 +56,8 @@ def benchmark_linear(name: str, linear: torch.nn.Linear, x: torch.Tensor, steps:
             sync_func(x.device)
         t1 = time.time()
         return get_tflops(steps/(t1 - t0), x.shape[0],z.shape[1],x.shape[1], linear.bias is not None)
-    except Exception:
-        print(f"{name} test failed")
+    except Exception as e:
+        print(f"{name} test failed: {e}")
         return 0
 
 

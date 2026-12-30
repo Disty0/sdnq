@@ -50,20 +50,20 @@ def benchmark_linear(name: str, linear: Callable, x: torch.Tensor, y: torch.Tens
     try:
         print(name)
         sync_func = get_sync_func(x.device)
+        inputs = [t for (t, req) in ((x, input_grad), (y, weight_grad), (b, bias_grad)) if (req and t is not None)]
         z = linear(x, y, b)
-        loss = z.mean()
-        loss.backward()
+        grad_out = torch.randn_like(z)
+        torch.autograd.grad(z, inputs, grad_out)
         sync_func(x.device)
         t0 = time.time()
         for _ in tqdm(range(steps)):
             z = linear(x, y, b)
-            loss = z.mean()
-            loss.backward()
+            torch.autograd.grad(z, inputs, grad_out)
             sync_func(x.device)
         t1 = time.time()
         return get_tflops(steps/(t1 - t0), x.shape[0],z.shape[1],x.shape[1], weight_grad, input_grad, bias_grad, bias)
-    except Exception:
-        print(f"{name} test failed")
+    except Exception as e:
+        print(f"{name} test failed: {e}")
         return 0
 
 
