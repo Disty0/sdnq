@@ -1474,7 +1474,7 @@ if __name__ == "__main__":
     parser.add_argument("--mnk", default=8192, type=int)
     parser.add_argument("--dtype", default=None, type=str)
     parser.add_argument("--device", default=None, type=str)
-    parser.add_argument('--no_bias', action=argparse.BooleanOptionalAction)
+    parser.add_argument("--no_bias", action=argparse.BooleanOptionalAction)
     parser.add_argument("-m", default=None, type=int)
     parser.add_argument("-n", default=None, type=int)
     parser.add_argument("-k", default=None, type=int)

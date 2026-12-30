@@ -159,7 +159,7 @@ if __name__ == "__main__":
     parser.add_argument("--device", default=None, type=str)
     parser.add_argument("--use_tensorwise", action=argparse.BooleanOptionalAction)
     parser.add_argument("--no_dequantize_fp32", action=argparse.BooleanOptionalAction)
-    parser.add_argument('--no_bias', action=argparse.BooleanOptionalAction)
+    parser.add_argument("--no_bias", action=argparse.BooleanOptionalAction)
     parser.add_argument("-m", default=None, type=int)
     parser.add_argument("-n", default=None, type=int)
     parser.add_argument("-k", default=None, type=int)

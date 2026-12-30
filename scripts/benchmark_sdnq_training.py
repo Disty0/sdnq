@@ -52,13 +52,16 @@ def benchmark_linear(name: str, linear: Callable, x: torch.Tensor, y: torch.Tens
         sync_func = get_sync_func(x.device)
         inputs = [t for (t, req) in ((x, input_grad), (y, weight_grad), (b, bias_grad)) if (req and t is not None)]
         z = linear(x, y, b)
-        grad_out = torch.randn_like(z)
-        torch.autograd.grad(z, inputs, grad_out)
+        do_grad = len(inputs) > 0
+        if do_grad:
+            grad_out = torch.randn_like(z)
+            torch.autograd.grad(z, inputs, grad_out)
         sync_func(x.device)
         t0 = time.time()
         for _ in tqdm(range(steps)):
             z = linear(x, y, b)
-            torch.autograd.grad(z, inputs, grad_out)
+            if do_grad:
+                torch.autograd.grad(z, inputs, grad_out)
             sync_func(x.device)
         t1 = time.time()
         return get_tflops(steps/(t1 - t0), x.shape[0],z.shape[1],x.shape[1], weight_grad, input_grad, bias_grad, bias)
@@ -344,10 +347,10 @@ if __name__ == "__main__":
     parser.add_argument("--mnk", default=8192, type=int)
     parser.add_argument("--dtype", default=None, type=str)
     parser.add_argument("--device", default=None, type=str)
-    parser.add_argument('--no_weight_grad', action=argparse.BooleanOptionalAction)
-    parser.add_argument('--no_input_grad', action=argparse.BooleanOptionalAction)
-    parser.add_argument('--no_bias_grad', action=argparse.BooleanOptionalAction)
-    parser.add_argument('--no_bias', action=argparse.BooleanOptionalAction)
+    parser.add_argument("--no_weight_grad", action=argparse.BooleanOptionalAction)
+    parser.add_argument("--no_input_grad", action=argparse.BooleanOptionalAction)
+    parser.add_argument("--no_bias_grad", action=argparse.BooleanOptionalAction)
+    parser.add_argument("--no_bias", action=argparse.BooleanOptionalAction)
     parser.add_argument("-m", default=None, type=int)
     parser.add_argument("-n", default=None, type=int)
     parser.add_argument("-k", default=None, type=int)
