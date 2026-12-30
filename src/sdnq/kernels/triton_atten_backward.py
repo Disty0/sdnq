@@ -13,6 +13,7 @@ from .triton_atten import (
     sdnq_triton_atten,
     autotune_configs,
     block_size_divisor,
+    block_size_threshold,
     prune_configs,
     block_count_chunk,
     block_index_chunk,
@@ -40,6 +41,7 @@ from .triton_atten import (
         "q_dtype", "v_dtype",
         "out_dtype", "mask_dtype",
         "block_size_divisor_at",
+        "block_size_threshold_at",
         "do_is_contiguous",
         "q_is_contiguous",
         "k_is_contiguous",
@@ -85,6 +87,7 @@ def sdnq_attn_bwd_dq_kernel(
     KN_AT: tl.constexpr, # pylint: disable=unused-argument
     VN_AT: tl.constexpr, # pylint: disable=unused-argument
     block_size_divisor_at: tl.constexpr, # pylint: disable=unused-argument
+    block_size_threshold_at: tl.constexpr, # pylint: disable=unused-argument
     do_is_contiguous: tl.constexpr, # pylint: disable=unused-argument
     q_is_contiguous: tl.constexpr, # pylint: disable=unused-argument
     k_is_contiguous: tl.constexpr, # pylint: disable=unused-argument
@@ -411,6 +414,7 @@ def sdnq_attn_bwd_dq_kernel(
         "q_dtype", "v_dtype",
         "out_dtype", "mask_dtype",
         "block_size_divisor_at",
+        "block_size_threshold_at",
         "do_is_contiguous",
         "q_is_contiguous",
         "k_is_contiguous",
@@ -458,6 +462,7 @@ def sdnq_attn_bwd_dkv_kernel(
     KN_AT: tl.constexpr, # pylint: disable=unused-argument
     VN_AT: tl.constexpr, # pylint: disable=unused-argument
     block_size_divisor_at: tl.constexpr, # pylint: disable=unused-argument
+    block_size_threshold_at: tl.constexpr, # pylint: disable=unused-argument
     do_is_contiguous: tl.constexpr, # pylint: disable=unused-argument
     q_is_contiguous: tl.constexpr, # pylint: disable=unused-argument
     k_is_contiguous: tl.constexpr, # pylint: disable=unused-argument
@@ -889,10 +894,10 @@ def sdnq_triton_atten_bwd_dq(
         (1 if value_scale is not None else 0),
         str(query.dtype), str(value.dtype), str(out_dtype),
         str(attn_mask.dtype if attn_mask is not None else None),
-        math.ceil(QN / block_size_divisor),
-        math.ceil(KN / block_size_divisor),
-        math.ceil(VN / block_size_divisor),
-        block_size_divisor,
+        (math.ceil(QN / block_size_divisor) if QN <= block_size_threshold else -1),
+        (math.ceil(KN / block_size_divisor) if KN <= block_size_threshold else -1),
+        (math.ceil(VN / block_size_divisor) if VN <= block_size_threshold else -1),
+        block_size_divisor, block_size_threshold,
         (1 if grad_output.is_contiguous() else 0),
         (1 if query.is_contiguous() else 0),
         (1 if key.is_contiguous() else 0),
@@ -975,10 +980,10 @@ def sdnq_atten_bwd_dkv(
         (1 if value_scale is not None else 0),
         str(query.dtype), str(value.dtype), str(out_dtype),
         str(attn_mask.dtype if attn_mask is not None else None),
-        math.ceil(QN / block_size_divisor),
-        math.ceil(KN / block_size_divisor),
-        math.ceil(VN / block_size_divisor),
-        block_size_divisor,
+        (math.ceil(QN / block_size_divisor) if QN <= block_size_threshold else -1),
+        (math.ceil(KN / block_size_divisor) if KN <= block_size_threshold else -1),
+        (math.ceil(VN / block_size_divisor) if VN <= block_size_threshold else -1),
+        block_size_divisor, block_size_threshold,
         (1 if grad_output.is_contiguous() else 0),
         (1 if query.is_contiguous() else 0),
         (1 if key.is_contiguous() else 0),

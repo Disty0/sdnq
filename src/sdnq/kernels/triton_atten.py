@@ -16,7 +16,8 @@ SDNQ_DEBUG_TRITON_AUTOTUNE = bool(os.environ.get("SDNQ_DEBUG_TRITON_AUTOTUNE", "
 
 block_count_chunk = 4 # int32 entries per descriptor load of the block counts, 16 bytes
 block_index_chunk = 16 # int32 entries per descriptor load of the block index lists, 64 bytes
-block_size_divisor = int(os.environ.get("SDNQ_TRITON_ATTEN_BLOCK_SIZE_DIVISOR", "256"))
+block_size_divisor = int(os.environ.get("SDNQ_TRITON_ATTEN_BLOCK_SIZE_DIVISOR", "1024"))
+block_size_threshold = int(os.environ.get("SDNQ_TRITON_ATTEN_BLOCK_SIZE_THRESHOLD", "4096"))
 
 
 autotune_configs = [
@@ -264,6 +265,7 @@ def prune_configs(configs: list[triton.Config], named_args: dict, from_small: bo
         "q_dtype", "v_dtype",
         "out_dtype", "mask_dtype",
         "block_size_divisor_at",
+        "block_size_threshold_at",
         "q_is_contiguous",
         "k_is_contiguous",
         "v_is_contiguous",
@@ -308,6 +310,7 @@ def sdnq_attn_kernel(
     KN_AT: tl.constexpr, # pylint: disable=unused-argument
     VN_AT: tl.constexpr, # pylint: disable=unused-argument
     block_size_divisor_at: tl.constexpr, # pylint: disable=unused-argument
+    block_size_threshold_at: tl.constexpr, # pylint: disable=unused-argument
     q_is_contiguous: tl.constexpr, # pylint: disable=unused-argument
     k_is_contiguous: tl.constexpr, # pylint: disable=unused-argument
     v_is_contiguous: tl.constexpr, # pylint: disable=unused-argument
@@ -667,10 +670,10 @@ def sdnq_atten_fwd(
         (1 if value_scale is not None else 0),
         str(query.dtype), str(value.dtype), str(out.dtype),
         str(attn_mask.dtype if attn_mask is not None else None),
-        math.ceil(QN / block_size_divisor),
-        math.ceil(KN / block_size_divisor),
-        math.ceil(VN / block_size_divisor),
-        block_size_divisor,
+        (math.ceil(QN / block_size_divisor) if QN <= block_size_threshold else -1),
+        (math.ceil(KN / block_size_divisor) if KN <= block_size_threshold else -1),
+        (math.ceil(VN / block_size_divisor) if VN <= block_size_threshold else -1),
+        block_size_divisor, block_size_threshold,
         (1 if query.is_contiguous() else 0),
         (1 if key.is_contiguous() else 0),
         (1 if value.is_contiguous() else 0),
