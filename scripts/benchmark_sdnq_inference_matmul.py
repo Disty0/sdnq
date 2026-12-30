@@ -68,6 +68,7 @@ def main(
     dtype: torch.dtype | str = None,
     device: str | None = None,
     use_tensorwise: bool = False,
+    dequantize_fp32: bool = False,
     bias: bool = True,
     m: int | None = None,
     n: int | None = None,
@@ -97,17 +98,17 @@ def main(
     x = torch.randn(m,k, device=device, dtype=dtype).requires_grad_(False)
 
     pytorch_float_tflops = benchmark_linear("PyTorch Float", torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), x, steps)
-    sdnq_int8_tflops = benchmark_linear("SDNQ INT8", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="int8", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size))[0], x, steps)
-    sdnq_int8_hadamard_tflops = benchmark_linear("SDNQ INT8 Hadamard", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="int8", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size, use_hadamard=True))[0], x, steps)
+    sdnq_int8_tflops = benchmark_linear("SDNQ INT8", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="int8", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size, dequantize_fp32=dequantize_fp32))[0], x, steps)
+    sdnq_int8_hadamard_tflops = benchmark_linear("SDNQ INT8 Hadamard", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="int8", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size, dequantize_fp32=dequantize_fp32, use_hadamard=True))[0], x, steps)
 
-    sdnq_uint8_tflops = benchmark_linear("SDNQ UINT8", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="uint8", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size))[0], x, steps)
-    sdnq_uint8_hadamard_tflops = benchmark_linear("SDNQ UINT8 Hadamard", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="uint8", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size, use_hadamard=True))[0], x, steps)
+    sdnq_uint8_tflops = benchmark_linear("SDNQ UINT8", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="uint8", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size, dequantize_fp32=dequantize_fp32))[0], x, steps)
+    sdnq_uint8_hadamard_tflops = benchmark_linear("SDNQ UINT8 Hadamard", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="uint8", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size, dequantize_fp32=dequantize_fp32, use_hadamard=True))[0], x, steps)
 
-    sdnq_fp8_tflops = benchmark_linear("SDNQ FP8", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="fp8", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size))[0], x, steps)
-    sdnq_fp8_hadamard_tflops = benchmark_linear("SDNQ FP8 Hadamard", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="fp8", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size, use_hadamard=True))[0], x, steps)
+    sdnq_fp8_tflops = benchmark_linear("SDNQ FP8", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="fp8", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size, dequantize_fp32=dequantize_fp32))[0], x, steps)
+    sdnq_fp8_hadamard_tflops = benchmark_linear("SDNQ FP8 Hadamard", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="fp8", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size, dequantize_fp32=dequantize_fp32, use_hadamard=True))[0], x, steps)
 
-    sdnq_fp16_tflops = benchmark_linear("SDNQ FP16", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="fp16", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size))[0], x, steps)
-    sdnq_fp16_hadamard_tflops = benchmark_linear("SDNQ FP16 Hadamard", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="fp16", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size, use_hadamard=True))[0], x, steps)
+    sdnq_fp16_tflops = benchmark_linear("SDNQ FP16", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="fp16", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size, dequantize_fp32=dequantize_fp32))[0], x, steps)
+    sdnq_fp16_hadamard_tflops = benchmark_linear("SDNQ FP16 Hadamard", sdnq_quantize_layer(torch.nn.Linear(k,n, bias=bias).to(device, dtype=dtype), SDNQConfig(weights_dtype="fp16", torch_dtype=dtype, use_quantized_matmul=True, group_size=group_size, dequantize_fp32=dequantize_fp32, use_hadamard=True))[0], x, steps)
 
     print("")
     print("==================================================")
@@ -157,6 +158,7 @@ if __name__ == "__main__":
     parser.add_argument("--dtype", default=None, type=str)
     parser.add_argument("--device", default=None, type=str)
     parser.add_argument("--use_tensorwise", action=argparse.BooleanOptionalAction)
+    parser.add_argument("--no_dequantize_fp32", action=argparse.BooleanOptionalAction)
     parser.add_argument('--no_bias', action=argparse.BooleanOptionalAction)
     parser.add_argument("-m", default=None, type=int)
     parser.add_argument("-n", default=None, type=int)
@@ -169,6 +171,7 @@ if __name__ == "__main__":
         dtype=parser_args.dtype,
         device=parser_args.device,
         use_tensorwise=parser_args.use_tensorwise,
+        dequantize_fp32=(not parser_args.no_dequantize_fp32),
         bias=(not parser_args.no_bias),
         m=parser_args.m,
         n=parser_args.n,
