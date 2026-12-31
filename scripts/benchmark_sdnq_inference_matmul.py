@@ -152,7 +152,7 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(name)s | %(levelname)s | %(message)s")
     logging.getLogger("sdnq").setLevel(logging.DEBUG)
 
-    parser = argparse.ArgumentParser(description="Create a bucket list with a given dataset path")
+    parser = argparse.ArgumentParser(description="Benchmark SDNQ Inference MatMul")
     parser.add_argument("--steps", default=100, type=int)
     parser.add_argument("--mnk", default=8192, type=int)
     parser.add_argument("--dtype", default=None, type=str)
