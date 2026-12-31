@@ -44,6 +44,7 @@ def compile_mm_shapes(
     mm_dtype: torch.dtype,
     shapes: list[tuple[int, int, int]],
     dtype: torch.dtype = torch.float32,
+    bias_dtype: torch.dtype | None = None,
     use_tensorwise: bool = False,
     dequantize_fp32: bool = True,
     use_bias: bool = True,
@@ -61,7 +62,7 @@ def compile_mm_shapes(
         a, b = check_mats(a, b, matmul_dtype=name.lower())
         scale_a = torch.empty((m,1) if not use_tensorwise else (1,), dtype=torch.float32 if dequantize_fp32 else dtype, device=device)
         scale_b = torch.empty((1,n) if not use_tensorwise else (1,), dtype=torch.float32 if dequantize_fp32 else dtype, device=device)
-        bias = torch.empty((n,) if not full_bias else (m,n), dtype=dtype, device=device) if use_bias else None
+        bias = torch.empty((n,) if not full_bias else (m,n), dtype=(bias_dtype or dtype), device=device) if use_bias else None
         sdnq_scaled_mm(a, b, scale_a=scale_a, scale_b=scale_b, bias=bias, out_dtype=dtype)
         sync_func(device)
         progress_bar.update(1)
@@ -150,6 +151,7 @@ def main(
             mm_dtype=torch.int8,
             shapes=shapes,
             dtype=dtype,
+            bias_dtype=torch.float32 if dequantize_fp32 else dtype,
             use_tensorwise=use_tensorwise,
             dequantize_fp32=dequantize_fp32,
             use_bias=use_bias,
