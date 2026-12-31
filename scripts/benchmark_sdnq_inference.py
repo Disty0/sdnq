@@ -225,7 +225,7 @@ if __name__ == "__main__":
         mnk=parser_args.mnk,
         dtype=parser_args.dtype,
         device=parser_args.device,
-        bias=(not parser_args.no_bias),
+        bias=bool(not parser_args.no_bias),
         m=parser_args.m,
         n=parser_args.n,
         k=parser_args.k,
