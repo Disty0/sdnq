@@ -60,8 +60,8 @@ def pack_float(x: torch.FloatTensor, weights_dtype: str) -> torch.Tensor:
         del x_f32_abs, is_subnormal
 
     x = x.bitwise_right_shift_(mantissa_difference)
-    x = torch.bitwise_right_shift(x, exponent_difference).bitwise_and_(sign_mask).bitwise_or_(
-        torch.bitwise_and(x, ~sign_mask)
+    x = torch.bitwise_and(x, ~sign_mask).bitwise_or_(
+        x.bitwise_right_shift_(exponent_difference).bitwise_and_(sign_mask)
     ).bitwise_and_(~(-(1 << total_bits))).view(torch.uint32)
 
     if total_bits not in {8, 16}:
