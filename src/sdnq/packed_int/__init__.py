@@ -75,7 +75,7 @@ packed_int_function_dict["bool"] = packed_int_function_dict["uint1"]
 @inference_context()
 def pack_int(tensor: torch.Tensor, weights_dtype: str) -> torch.Tensor:
     if not dtype_dict[weights_dtype]["is_unsigned"]:
-        tensor = tensor.sub(dtype_dict[weights_dtype]["min"])
+        tensor = torch.add(tensor, -dtype_dict[weights_dtype]["min"])
     return packed_int_function_dict[weights_dtype]["pack"](tensor.to(dtype=dtype_dict[weights_dtype]["storage_dtype"]))
 
 
